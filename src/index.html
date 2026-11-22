@@ -346,10 +346,20 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 .sa .sb{display:flex;gap:6px;margin-top:10px}
 .pill.run{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc)}
 /* 记忆管理器 */
-#memm .card{width:min(1180px,96vw);height:90vh;display:flex;flex-direction:column}
+#memm .card{width:min(1180px,96vw);height:90vh;display:flex;flex-direction:column;position:relative}
 .memw{flex:1;min-height:0;display:flex}
 .meml{width:300px;flex-shrink:0;border-right:1px solid var(--bd);display:flex;flex-direction:column;min-height:0}
 .meml input{margin:12px;height:34px;padding:0 10px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);outline:none}
+#memhp{position:absolute;inset:58px 0 0 0;background:var(--panel);overflow:auto;padding:18px 22px;display:none;z-index:3}
+#memhp h4{margin:0 0 8px;font-size:15px}.mh-g{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0 16px}
+.mh-c{border:1px solid var(--bd);border-radius:12px;padding:12px 14px;background:var(--elev)}.mh-c b{display:block;font-size:20px;margin:2px 0}.mh-c span{font-size:11.5px;color:var(--mut)}
+.mh-c.ok{border-color:#10b98166}.mh-c.warn{border-color:#f59e0b88}.mh-c.bad{border-color:var(--bad)}
+.mh-c.ok b{color:#10b981}.mh-c.warn b{color:#f59e0b}.mh-c.bad b{color:var(--bad)}
+.mh-bar{height:8px;border-radius:5px;background:var(--bd2);overflow:hidden;margin-top:6px}.mh-bar i{display:block;height:100%}
+.mh-t{width:100%;border-collapse:collapse;font-size:12.5px}.mh-t td,.mh-t th{padding:7px 8px;border-bottom:1px solid var(--bd2);text-align:left;vertical-align:top}
+.mh-t th{color:var(--mut);font-weight:600;font-size:11.5px}.mh-t td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mh-t tr.hl td:first-child{border-left:3px solid #f59e0b}.mh-t a{color:var(--acc);cursor:pointer}.mh-t .hint2{color:var(--fg2);font-size:12px}
+.mh-note{font-size:12px;color:var(--mut);line-height:1.6;margin-top:14px;padding:10px 12px;background:var(--bd2);border-radius:10px}
 #memlist{flex:1;overflow:auto;padding:0 8px 24px}
 .mf{padding:7px 10px;border-radius:9px;cursor:pointer;font-size:13px;display:flex;gap:8px;align-items:baseline}
 .mf:hover{background:var(--hov)}.mf.on{background:var(--sel);color:var(--acc)}
@@ -562,8 +572,8 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 <div id="apprs"></div>
 <div id="cachewarn"></div>
 <div class="modal" id="memm"><div class="card">
-  <div class="mh"><h3>🧠 记忆管理器</h3><span class="hint" id="memws" style="margin-right:12px"></span><button class="ib" id="memclose">✕</button></div>
-  <div class="memw">
+  <div class="mh"><h3>🧠 记忆管理器</h3><span class="hint" id="memws" style="margin-right:12px"></span><button class="tb" id="memhb" title="检查每轮注入的记忆是否过大（本地计算）">🩺 健康</button><button class="ib" id="memclose">✕</button></div>
+  <div id="memhp"></div><div class="memw">
     <div class="meml"><input id="memq" placeholder="搜索所有记忆内容…"><div id="memlist"></div></div>
     <div class="memr">
       <div class="memtb"><span class="p" id="mempath">选择左侧一个文件</span><span class="dirty" id="memdirty"></span>
@@ -1332,6 +1342,31 @@ async function openMem(relp,line){
   }catch(e){toast('⚠️ '+e.message);}
 }
 function togglePrev(){memPrev=!memPrev;$('#memprev').style.display=memPrev?'block':'none';$('#memed').style.display=memPrev?'none':'block';$('#memprevb').textContent=memPrev?'✎ 编辑':'👁 预览';if(memPrev)$('#memprev').innerHTML=md($('#memed').value);}
+// ---------- 记忆健康（本地计算，参照 Anthropic《Components of agent memory》）----------
+async function showMemHealth(){
+  const p=$('#memhp');p.style.display='block';p.innerHTML='<div class="hint">检查中…</div>';
+  let r;try{r=await api('/api/memory/health');}catch(e){p.innerHTML='<div class="hint">读取失败：'+esc(e.message)+'</div>';return;}
+  const t=r.top,L=r.limits,kb=b=>(b/1024).toFixed(1)+' KB';
+  const lbl={ok:'健康',warn:'偏大',bad:'超标'};
+  const bar=(v,lim,st)=>'<div class="mh-bar"><i style="width:'+Math.min(100,v/lim*100)+'%;background:'+(st==='ok'?'#10b981':st==='warn'?'#f59e0b':'var(--bad)')+'"></i></div>';
+  let h='<h4>🩺 记忆健康 · <span style="color:'+(r.overall==='ok'?'#10b981':r.overall==='warn'?'#f59e0b':'var(--bad)')+'">'+lbl[r.overall]+'</span> <button class="tb" id="memhx" style="float:right">✕ 返回编辑</button></h4>'+
+   '<div class="hint">MEMORY.md 每发一条消息都会完整注入。参照 Claude Code 的做法，顶层只当「索引」用：不超过 '+L.lines+' 行 / '+kb(L.bytes)+'，细节下沉、留链接。</div>'+
+   '<div class="mh-g">'+
+    '<div class="mh-c '+t.status.lines+'"><span>MEMORY.md 行数</span><b>'+t.lines+' / '+L.lines+'</b>'+bar(t.lines,L.lines,t.status.lines)+'</div>'+
+    '<div class="mh-c '+t.status.bytes+'"><span>MEMORY.md 大小</span><b>'+kb(t.bytes)+' / '+kb(L.bytes)+'</b>'+bar(t.bytes,L.bytes,t.status.bytes)+'</div>'+
+    '<div class="mh-c '+(t.sinkableBytes>t.bytes*.4?'warn':'ok')+'"><span>建议下沉的内容</span><b>≈ '+kb(t.sinkableBytes)+'</b><span>每轮可省约 '+t.sinkableTokens.toLocaleString()+' tokens（≈'+Math.round(t.sinkableBytes/t.bytes*100)+'%）</span></div>'+
+   '</div>';
+  h+='<table class="mh-t"><tr><th>段落</th><th class="n">大小</th><th class="n">≈tokens</th><th>建议</th></tr>'+
+    t.sections.map(s=>'<tr class="'+(s.hint?'hl':'')+'"><td><a data-line="'+s.line+'">'+esc(s.title.slice(0,60))+'</a>'+(s.rule?' <span class="pill off">规则</span>':'')+'</td><td class="n">'+kb(s.bytes)+'</td><td class="n">'+s.tokens.toLocaleString()+'</td><td class="hint2">'+esc(s.hint||'—')+'</td></tr>').join('')+'</table>';
+  const lw=r.lower;
+  h+='<div class="mh-note"><b>下层（不会每轮注入，靠搜索按需读取）</b><br>memory/：'+lw.memory.files+' 个文件，'+kb(lw.memory.bytes)+' · tasks/：'+lw.tasks.files+' 个文件，'+kb(lw.tasks.bytes)+(lw.browserBytes?' · memory_browser.html：'+kb(lw.browserBytes):'')+
+    (r.injected&&r.injected.length?'<br><b>其他每轮注入文件</b>：'+r.injected.map(f=>esc(f.name)+' '+(f.chars/1024).toFixed(1)+'K').join('、'):'')+
+    '<br><br>原则：记「推断出来的东西」（规则、策略、验证过的事实、踩过的坑），不记随时能从磁盘查到的东西；规则写目的、保持简短——越长越难被遵守。<br>本面板只做统计和建议，不会修改任何文件。</div>';
+  p.innerHTML=h;
+  $('#memhx').onclick=()=>p.style.display='none';
+  p.onclick=e=>{const a=e.target.closest('a[data-line]');if(a){p.style.display='none';openMem('MEMORY.md',+a.dataset.line);}};
+}
+$('#memhb').onclick=showMemHealth;
 $('#memtool').onclick=async()=>{$('#memm').style.display='flex';await loadMemList();if(!memCur){const f=memFilesList.find(x=>x.rel==='MEMORY.md')||memFilesList[0];if(f)openMem(f.rel);}};
 $('#memclose').onclick=()=>{if(memDirty()&&!confirm('有未保存的修改，确定关闭？'))return;$('#memm').style.display='none';};
 $('#memlist').onclick=e=>{const x=e.target.closest('[data-rel]');if(x)openMem(x.dataset.rel,+x.dataset.line||0);};

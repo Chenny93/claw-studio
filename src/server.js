@@ -4,7 +4,8 @@
 // - 发消息/模型/技能/定时任务：本机 OpenClaw 网关 WebSocket（与 Claw 原界面同一通道）
 const http = require('http'), fs = require('fs'), path = require('path');
 const gw = require('./gw');
-const newBackend = require('./backend-new')();   // 官方最新 OpenClaw（可选后端）
+const newBackend = require('./backend-new')();
+const memHealth = require('./memhealth');   // 官方最新 OpenClaw（可选后端）
 const C = require('./config');
 const { STATE, SDIR, WORKSPACE, LOGDIR, CLAW_EXE, ASAR, PORT } = C;
 fs.mkdirSync(C.DATA_DIR, { recursive: true });
@@ -576,6 +577,7 @@ const routes = {
     if (!String(key || '').includes(':subagent:')) return send(res, 400, { error: '只能停止子任务' });
     await gw.call('chat.abort', { sessionKey: key }); liveRuns.delete(key); send(res, 200, { ok: true });
   },
+  'GET /api/memory/health': (u, res) => { let rep = null; try { const v = Object.values(loadIndex()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0]; const r = v && v.systemPromptReport; if (r) rep = { files: (r.injectedWorkspaceFiles || []).filter(f => !f.missing).map(f => ({ name: f.name, chars: f.injectedChars || 0 })) }; } catch {} send(res, 200, memHealth(WORKSPACE, rep)); },
   'GET /api/memory/list': (u, res) => send(res, 200, { workspace: WORKSPACE, files: memFiles() }),
   'GET /api/memory/file': (u, res) => { const p = memPath(u.searchParams.get('rel')); const st = fs.statSync(p); send(res, 200, { rel: u.searchParams.get('rel'), content: fs.readFileSync(p, 'utf8'), updatedAt: st.mtimeMs, path: p }); },
   'POST /api/memory/file': async (u, res, req) => {
