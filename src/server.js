@@ -95,7 +95,7 @@ function ctxCost(key) {
   const v = loadIndex()[key]; if (!v) return null;
   const r = v.systemPromptReport || null;
   let last = null; try { const file = v.sessionFile || path.join(SDIR, v.sessionId + '.jsonl'); const st = fs.statSync(file), len = Math.min(st.size, 400000), b = Buffer.alloc(len), fd = fs.openSync(file, 'r'); fs.readSync(fd, b, 0, len, st.size - len); fs.closeSync(fd);
-    for (const l of b.toString('utf8').split('\n')) { if (!l.includes('"usage"')) continue; try { const m = JSON.parse(l).message; if (m && m.role === 'assistant' && m.usage) last = m.usage; } catch {} } } catch {}
+    for (const l of b.toString('utf8').split('\n')) { if (!l.includes('"usage"')) continue; try { const e = JSON.parse(l), m = e.message; if (m && m.role === 'assistant' && m.usage) last = Object.assign({}, m.usage, { at: Date.parse(e.timestamp) || m.timestamp || 0, model: m.model || '' }); } catch {} } } catch {}
   if (!r) return { report: null, last };
   const sp = r.systemPrompt || {}, files = (r.injectedWorkspaceFiles || []).filter(f => !f.missing).map(f => ({ name: f.name, chars: f.injectedChars || 0, raw: f.rawChars || 0, truncated: !!f.truncated }));
   const skills = (r.skills && r.skills.entries || []).map(k => ({ name: k.name, chars: k.blockChars || 0 })).sort((a, b) => b.chars - a.chars);
@@ -642,7 +642,7 @@ const newRoutes = {
   'GET /api/subagents': async (u, res) => send(res, 200, []),
   'GET /api/approvals': async (u, res) => send(res, 200, []),
   'POST /api/approvals/resolve': async (u, res, req) => { const { id, decision } = JSON.parse(await readBody(req)); await newBackend.call('exec.approval.resolve', { id, decision }); send(res, 200, { ok: true }); },
-  'GET /api/ctxcost': async (u, res) => send(res, 200, { report: null }),
+  'GET /api/ctxcost': async (u, res) => { let last = null; try { const h = await newBackend.call('chat.history', { sessionKey: u.searchParams.get('key'), limit: 40 }, 20000); for (const m of h.messages || []) if (m.role === 'assistant' && m.usage) last = Object.assign({}, m.usage, { at: m.timestamp || 0, model: m.model || '' }); } catch {} send(res, 200, { report: null, last }); },
   'GET /api/info': async (u, res) => { const st = await newBackend.status(); send(res, 200, { claw: getClawVersion(), openclaw: st.server || st.openclaw, update: null, clawUpdate: getClawUpdate(), credit: getCredit(), gsk: { current: st.gsk, latest: gskVersions().latest }, backend: 'new', backendState: st.state, backendError: st.error }); },
   'POST /api/send': async (u, res, req) => {
     let { key, message, files, model } = JSON.parse(await readBody(req));

@@ -113,6 +113,18 @@ body.be-new #info{border-color:#10b981;box-shadow:0 0 0 1px #10b98155}
 .tg .ti pre{margin:4px 0 6px;max-height:280px;overflow:auto;font:11.5px/1.45 Consolas,monospace;background:var(--bd2);border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-all;color:var(--fg2)}
 .tg .ti .lb{font-size:10.5px;color:var(--mut);margin-top:4px}
 #rawbtn.on{border-color:var(--acc);color:var(--acc)}
+#cachet{font:600 11px Consolas,monospace;color:var(--mut);padding:0 6px;white-space:nowrap;cursor:help}
+#cachet.warm{color:#10b981}#cachet.soon{color:#f59e0b}#cachet.cold{color:var(--bad)}
+#cachewarn{position:fixed;inset:0;background:rgba(10,10,14,.45);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:70}
+#cachewarn .cw{background:var(--elev);border-radius:16px;padding:20px 22px;width:460px;max-width:calc(100vw - 32px);box-shadow:0 0 0 1px var(--bd),0 20px 50px rgba(0,0,0,.3);animation:in .15s}
+#cachewarn h4{font-size:15px;margin:0 0 10px;display:flex;gap:8px;align-items:center}
+#cachewarn .big{font-weight:700;font-size:22px;color:var(--bad);margin:6px 0 2px}
+#cachewarn .row{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--fg2);padding:3px 0}#cachewarn .row b{font-variant-numeric:tabular-nums;text-align:right}
+#cachewarn .note{font-size:11.5px;color:var(--mut);margin-top:8px;line-height:1.5}
+#cachewarn .bt{display:flex;flex-direction:column;gap:6px;margin-top:14px}
+#cachewarn .bt button{height:36px;border-radius:10px;border:1px solid var(--bd);background:var(--panel);font-size:13px;color:var(--fg);text-align:left;padding:0 12px}
+#cachewarn .bt button:hover{border-color:var(--acc)}#cachewarn .bt .p{background:var(--acc);border-color:var(--acc);color:#fff}
+#cachewarn .bt small{color:var(--mut);margin-left:6px}#cachewarn .bt .p small{color:#e0e7ff}
 .cc{margin-top:12px;padding-top:12px;border-top:1px solid var(--bd2);font-size:12px}
 .cc .sb{display:flex;height:10px;border-radius:6px;overflow:hidden;margin:8px 0 6px;background:var(--bd2)}.cc .sb i{display:block;height:100%}
 .cc .lg{display:grid;grid-template-columns:auto 1fr auto;gap:3px 8px;align-items:center;color:var(--fg2)}.cc .lg s{width:9px;height:9px;border-radius:3px;display:inline-block;text-decoration:none}
@@ -512,7 +524,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
             <div class="wc" id="wscur"></div><div id="wsrec"></div>
             <div class="wf"><input id="wsin" placeholder="粘贴文件夹路径，如 D:\Projects\my-project"><button class="pbtn" id="wsgo" style="height:34px;background:var(--panel);color:var(--fg);border:1px solid var(--bd);box-shadow:none">使用</button><button class="pbtn" id="wspick" style="height:34px">浏览…</button></div></div></div>
         <span class="sp"></span>
-        <div class="mp" id="ctxw"><button id="ctxb" title="当前会话上下文占用"></button>
+        <div class="mp" id="ctxw"><span id="cachet"></span><button id="ctxb" title="当前会话上下文占用"></button>
           <div id="ctxpop"></div></div>
         <select id="model" style="display:none"></select>
         <div class="mp"><button class="tb" id="mpick" title="选择 AI 模型（仅对当前会话生效）"><span class="mi f-other">AI</span><span class="mn">加载中…</span><span class="cv">▼</span></button>
@@ -548,6 +560,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
   <div class="mb" id="bgbody"></div>
 </div></div>
 <div id="apprs"></div>
+<div id="cachewarn"></div>
 <div class="modal" id="memm"><div class="card">
   <div class="mh"><h3>🧠 记忆管理器</h3><span class="hint" id="memws" style="margin-right:12px"></span><button class="ib" id="memclose">✕</button></div>
   <div class="memw">
@@ -831,7 +844,7 @@ document.addEventListener('keydown',e=>{
 async function open(key){
   setTimeout(loadSubs,300);
   if(queue.length){queue.length=0;renderQueue();}quote=null;editing=null;if(typeof renderQ==='function')renderQ();$('#main').classList.remove('home');newMode=false;setBusy(null);liveEl=null;
-  selKey=key;render();const se=$('#list .it.sel');if(se)se.scrollIntoView({block:'nearest'});showHdr();$('#comp').style.display='block';subscribe(key);
+  selKey=key;render();loadCacheInfo(key);const se=$('#list .it.sel');if(se)se.scrollIntoView({block:'nearest'});showHdr();$('#comp').style.display='block';subscribe(key);
   $('#msgs').innerHTML='<div class="empty hint" style="text-align:center;margin-top:20vh">加载中…</div>';
   const t=await api('/api/transcript?key='+encodeURIComponent(key));
   if(selKey!==key)return;
@@ -864,7 +877,7 @@ function subscribe(key){
       if(txt){if(!liveEl)liveEl=bubble('assistant','');liveEl._raw=txt;liveEl.querySelector('.tx').innerHTML=md(txt);}
       else if(liveEl&&liveEl.querySelector('.typing'))liveEl.remove();
       if(p.state!=='final')bubble('assistant',p.state==='aborted'?'*（已停止）*':'⚠️ 出错：'+(p.errorMessage||''));
-      liveEl=null;setBusy(null);load().then(showHdr);nearBottom(true);if(queue.length)setTimeout(dequeue,800);
+      liveEl=null;setBusy(null);load().then(showHdr);loadCacheInfo(selKey);nearBottom(true);if(queue.length)setTimeout(dequeue,800);
     }
   };
 }
@@ -1009,7 +1022,56 @@ const toB64=f=>new Promise((r,j)=>{const fr=new FileReader();fr.onload=()=>r(fr.
 $('#cub').onclick=()=>{cuMode=!cuMode;$('#cub').classList.toggle('on',cuMode);$('#st').textContent=cuMode?'🖥️ 操作电脑已开启：Claw 会截图查看屏幕、点击和输入（首次会弹出授权）':'';toast(cuMode?'操作电脑模式已开启':'操作电脑模式已关闭');};
 
 // ---------- 发送 ----------
+// ---------- 缓存过期提醒（本地计算，不调用模型）----------
+const CACHE_TTL=60*60e3;                       // 缓存按 1 小时估算（用户设定）
+const CR_PER_USD=787, CR_LO=611, CR_HI=1219;   // 用户历史数据：每 1 美元官方费用约扣的 Genspark 积分
+const PRICE={'opus-5-5':[4,.2],'opus-5':[5,.5],'opus-4':[5,.5],'fable-5-1':[10,.25],'fable-5-2':[8,.2],'fable-5':[10,1],'sonnet-5-5':[2,.1],'sonnet-5':[2,.2],'sonnet-4':[3,.3],'haiku-5-5':[.1,.01],'haiku-4':[1,.1]};
+function priceOf(m){m=String(m||'');for(const k of Object.keys(PRICE).sort((a,b)=>b.length-a.length))if(m.includes(k))return PRICE[k];return [4,.2];}
+let cacheInfo={key:null,last:null,t:0};
+async function loadCacheInfo(key){if(!key)return null;try{const r=await api('/api/ctxcost?key='+encodeURIComponent(key));cacheInfo={key,last:r.last||null,t:Date.now()};}catch{cacheInfo={key,last:null,t:Date.now()};}renderCacheT();return cacheInfo.last;}
+function cacheEstimate(){
+  const L=cacheInfo.key===selKey&&cacheInfo.last;if(!L||!L.at)return null;
+  const ctx=(L.input||0)+(L.cacheRead||0)+(L.cacheWrite||0);const idle=Date.now()-L.at;
+  const s=all.find(x=>x.key===selKey);const pr=priceOf((s&&s.model)||L.model),pin=pr[0],pc=pr[1];
+  const warmUsd=ctx*pc/1e6, coldUsd=ctx*pin*1.25/1e6, extra=Math.max(0,coldUsd-warmUsd);   // 过期后按缓存写入价（输入价 x1.25）重建
+  return {ctx,idle,expired:idle>CACHE_TTL,warmUsd,coldUsd,extra,cr:Math.round(extra*CR_PER_USD),crLo:Math.round(extra*CR_LO),crHi:Math.round(extra*CR_HI),warmCr:Math.round(warmUsd*CR_PER_USD)};
+}
+const fdur=ms=>{const m=Math.floor(ms/60e3);return m<60?m+' 分钟':Math.floor(m/60)+' 小时 '+(m%60)+' 分';};
+function renderCacheT(){const el=$('#cachet');if(!el)return;const e=cacheEstimate();if(!e||!selKey||newMode){el.textContent='';el.title='';el.className='';return;}
+  const left=CACHE_TTL-e.idle;
+  if(left>0){const m=Math.floor(left/60e3),sec=Math.floor(left%60e3/1000);el.textContent='⏱ '+m+':'+String(sec).padStart(2,'0');el.className=left<10*60e3?'soon':'warm';el.title='缓存预计还剩 '+m+' 分钟（按 1 小时估算）。现在发送读取上下文约 '+e.warmCr.toLocaleString()+' 积分。';}
+  else{el.textContent='❄ 缓存过期';el.className='cold';el.title='距上次回复 '+fdur(e.idle)+'。下一条消息会按全价重建约 '+e.ctx.toLocaleString()+' tokens，预计多花约 '+e.cr.toLocaleString()+' 积分。';}}
+setInterval(renderCacheT,1000);
+function cacheConfirm(e){return new Promise(res=>{
+  const w=$('#cachewarn');const usd='$'+e.extra.toFixed(2);
+  w.innerHTML='<div class="cw"><h4>⏰ 距离上次回复已过 '+fdur(e.idle)+'，缓存已过期</h4>'+
+    '<div class="row"><span>这次会按全价重新计算的上下文</span><b>约 '+e.ctx.toLocaleString()+' tokens</b></div>'+
+    '<div class="big">预计多花 ≈ '+e.cr.toLocaleString()+' 积分</div>'+
+    '<div class="row"><span>按官方价折算</span><b>约 '+usd+'（范围 '+e.crLo.toLocaleString()+'–'+e.crHi.toLocaleString()+' 积分）</b></div>'+
+    '<div class="row"><span>缓存有效时只需</span><b>约 '+e.warmCr.toLocaleString()+' 积分</b></div>'+
+    '<div class="note">本地估算，未调用模型。积分按你的历史数据（每 1 美元 ≈ 787 积分）换算，实际以 Genspark 扣费为准。</div>'+
+    '<div class="bt"><button data-c="send">继续发送<small>接受这次额外花费</small></button>'+
+    '<button data-c="compact" class="p">先压缩再发<small>先发 /compact，把旧对话压成摘要</small></button>'+
+    '<button data-c="new">开新对话发送<small>从 0 开始，长期记忆仍在</small></button>'+
+    '<button data-c="cancel">取消</button></div></div>';
+  w.style.display='flex';
+  const kd=ev=>{if(ev.key==='Escape')done('cancel');};
+  const done=v=>{w.style.display='none';w.onclick=null;document.removeEventListener('keydown',kd);res(v);};
+  document.addEventListener('keydown',kd);
+  w.onclick=ev=>{if(ev.target===w)return done('cancel');const b=ev.target.closest('[data-c]');if(b)done(b.dataset.c);};
+});}
+let skipCacheCheck=false;
 async function sendMsg(){
+  if(!skipCacheCheck&&!runId&&!editing&&selKey&&!newMode&&$('#inp').value.trim()&&!$('#inp').value.trim().startsWith('/')){
+    if(cacheInfo.key!==selKey||Date.now()-cacheInfo.t>60e3)await loadCacheInfo(selKey);
+    const e=cacheEstimate();
+    if(e&&e.expired&&e.cr>=50){
+      const c=await cacheConfirm(e);
+      if(c==='cancel')return;
+      if(c==='new'){const t=$('#inp').value;$('#newbtn').click();await new Promise(r=>setTimeout(r,150));$('#inp').value=t;autosize();syncSend();}
+      if(c==='compact'){const t=$('#inp').value;$('#inp').value='/compact 保留所有文件路径、已做的决定和待办，其余可以简略';skipCacheCheck=true;try{await sendMsg();}finally{skipCacheCheck=false;}queue.push({text:t,files:files.slice(),quote});files=[];renderAtt();renderQueue();toast('已先发送 /compact，你的消息会在压缩完成后自动发送');return;}
+    }
+  }
   let text=$('#inp').value.trim();
   if(runId&&!editing){
     if(!text&&!files.length){try{await api('/api/abort',{key:selKey,runId});queue.length&&toast('已停止，排队的 '+queue.length+' 条消息会继续发送');}catch{}return;}
@@ -1044,7 +1106,7 @@ async function sendMsg(){
   try{
     const fl=[];for(const f of sending)fl.push({name:f.name,mime:f.mime,b64:await toB64(f.file)});
     const r=await api('/api/send',{key,message:text,files:fl,model:model&&model!==defModel?model:undefined});
-    setBusy(r.runId);setTimeout(load,1500);
+    setBusy(r.runId);setTimeout(load,1500);cacheInfo.t=0;
   }catch(e){if(liveEl)liveEl.remove();liveEl=null;bubble('assistant','⚠️ 发送失败：'+e.message);setBusy(null);}
   $('#sendb').disabled=false;$('#inp').focus();
 }
