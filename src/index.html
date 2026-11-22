@@ -81,6 +81,8 @@ button{cursor:pointer}
 #info .ln{display:flex;justify-content:space-between;gap:8px;line-height:1.8}
 #info .ln b{color:var(--fg2);font-weight:600}
 #info .upd{color:var(--acc)}
+#info .be select{font:inherit;font-size:11.5px;color:var(--fg2);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:1px 4px;max-width:150px}
+body.be-new #info{border-color:#10b981;box-shadow:0 0 0 1px #10b98155}
 
 /* ---------- 主区 ---------- */
 #main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
@@ -601,7 +603,10 @@ const fmtS=t=>{if(!t)return'';const d=new Date(t),p=n=>String(n).padStart(2,'0')
 const hm=t=>t?new Date(t).toLocaleTimeString('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit'}):'';
 const rel=t=>{if(!t)return'';const d=new Date(t),n=new Date();const days=Math.floor((new Date(n.toDateString())-new Date(d.toDateString()))/864e5);return days===0?hm(t):days===1?'昨天':days<7?days+' 天前':(d.getMonth()+1)+'/'+d.getDate();};
 const title=s=>(s.name||s.label||s.preview||'(空会话)').replace(/^\s*<\d+>\.?\s*/,'');
-const api=async(p,body)=>{const r=await fetch(p,body?{method:'POST',body:JSON.stringify(body)}:undefined);const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||r.status);return j;};
+let BACKEND=localStorage.getItem('cs.backend')==='new'?'new':'genspark';
+const withBe=p=>BACKEND==='new'&&p.startsWith('/api/')?p+(p.includes('?')?'&':'?')+'backend=new':p;
+const _ES=window.EventSource;window.EventSource=function(u,o){return new _ES(withBe(u),o);};
+const api=async(p,body)=>{const r=await fetch(withBe(p),body?{method:'POST',body:JSON.stringify(body)}:undefined);const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||r.status);return j;};
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2400);}
 
 // ---------- 主题 ----------
@@ -1057,8 +1062,13 @@ async function loadInfo(){
       (c.unlimited?'<div class="ln"><span>对话额度</span><b>不限量</b></div>':'')+
       '<div class="ln"><span>Claw 版本</span><b>'+esc(i.claw)+(i.clawUpdate&&i.clawUpdate.available?' <span class="upd">↑ '+esc(i.clawUpdate.latest)+'</span>':'')+'</b></div>'+
       '<div class="ln"><span>OpenClaw 内核</span><b>'+esc(i.openclaw||'?')+(upd?' <span class="upd" title="OpenClaw 有新版本可更新">↑ '+esc(i.update.lastAvailableVersion)+'</span>':'')+'</b></div>'+
+      '<div class="ln"><span>gsk CLI</span><b>'+esc((i.gsk&&i.gsk.current)||'?')+(i.gsk&&i.gsk.latest&&i.gsk.current&&i.gsk.latest!==i.gsk.current?' <span class="upd" title="gsk 有新版本">→ '+esc(i.gsk.latest)+'</span>':'')+'</b></div>'+
+      '<div class="ln be"><span>后端</span><select id="besel" title="切换 Claw Studio 连接的网关"><option value="genspark">Genspark Claw</option><option value="new">官方 OpenClaw（新版）</option></select></div>'+
+      (i.backend==='new'&&i.backendState&&i.backendState!=='ready'?'<div class="hint" style="color:var(--bad)">新网关：'+esc(i.backendState)+(i.backendError?' · '+esc(i.backendError):'')+'</div>':'')+
       (c.at?'<div class="ln" style="opacity:.75"><span>积分更新于</span><span>'+esc(c.at.slice(5,16))+'</span></div>':'')+(c.error?'<div class="hint">'+esc(c.error)+'</div>':'')+(i.clawUpdate&&i.clawUpdate.available?'<button class="updbtn" onclick="showUpd(true)">⬆ 升级到 '+esc(i.clawUpdate.latest)+'</button>':'');
     handleUpd(i.clawUpdate);
+    const bs=$('#besel');if(bs){bs.value=BACKEND;bs.onchange=()=>{localStorage.setItem('cs.backend',bs.value);toast('切换到 '+(bs.value==='new'?'官方 OpenClaw（新版）':'Genspark Claw')+'，正在重新加载…');setTimeout(()=>location.reload(),500);};}
+    document.body.classList.toggle('be-new',BACKEND==='new');
   }catch(e){$('#info').innerHTML='<span class="hint">账户信息读取失败：'+esc(e.message)+'</span>';}
 }
 

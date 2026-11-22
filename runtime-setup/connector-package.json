@@ -1,0 +1,1 @@
+{"name":"cs-connector","private":true,"type":"module","dependencies":{"@openclaw/gateway-client":"2026.11.6","@openclaw/gateway-protocol":"2026.11.6"}}

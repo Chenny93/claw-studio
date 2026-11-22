@@ -4,6 +4,7 @@
 // - 发消息/模型/技能/定时任务：本机 OpenClaw 网关 WebSocket（与 Claw 原界面同一通道）
 const http = require('http'), fs = require('fs'), path = require('path');
 const gw = require('./gw');
+const newBackend = require('./backend-new')();   // 官方最新 OpenClaw（可选后端）
 const C = require('./config');
 const { STATE, SDIR, WORKSPACE, LOGDIR, CLAW_EXE, ASAR, PORT } = C;
 fs.mkdirSync(C.DATA_DIR, { recursive: true });
@@ -443,7 +444,7 @@ const routes = {
   'GET /api/info': async (u, res) => {
     let oc = null; try { const h = await gw.connect(); oc = h.server && h.server.version; } catch {}
     let upd = null; try { upd = JSON.parse(fs.readFileSync(path.join(STATE, 'update-check.json'), 'utf8')); } catch {}
-    send(res, 200, { claw: getClawVersion(), openclaw: oc, update: upd, clawUpdate: getClawUpdate(), credit: getCredit() });
+    send(res, 200, { claw: getClawVersion(), openclaw: oc, update: upd, clawUpdate: getClawUpdate(), credit: getCredit(), gsk: { current: gskVersions().bundled, latest: gskVersions().latest }, backend: 'genspark' });
   },
   'GET /api/models': async (u, res) => send(res, 200, await getModels()),
   'GET /api/skills': async (u, res) => {
@@ -524,6 +525,7 @@ const routes = {
     send(res, 200, { ok: true, path: d.path });
   },
   'GET /api/ctxcost': (u, res) => send(res, 200, ctxCost(u.searchParams.get('key')) || { report: null }),
+  'GET /api/backends': async (u, res) => { let oc = null; try { const h = await gw.connect(); oc = h.server && h.server.version; } catch {} send(res, 200, { genspark: { openclaw: oc, gsk: gskVersions().bundled }, new: newBackend.versions() }); },
   'GET /api/usage': (u, res) => send(res, 200, getUsage(Math.min(90, +u.searchParams.get('days') || 30))),
   'GET /api/selftest': async (u, res) => {
     if (u.searchParams.get('last')) { try { return send(res, 200, JSON.parse(fs.readFileSync(SELFTEST_FILE, 'utf8'))); } catch { return send(res, 200, null); } }
@@ -627,6 +629,49 @@ const routes = {
 };
 
 applyClawEnv(CLAW_EXE);
+// ---------- 官方 OpenClaw 后端路由（只覆盖与网关相关的接口；本地文件类接口仍复用原实现）----------
+const newRoutes = {
+  'GET /api/backends': async (u, res) => { let oc = null; try { const h = await gw.connect(); oc = h.server && h.server.version; } catch {} send(res, 200, { genspark: { openclaw: oc, gsk: gskVersions().bundled }, new: await newBackend.status() }); },
+  'GET /api/sessions': async (u, res) => send(res, 200, await newBackend.listSessions()),
+  'GET /api/transcript': async (u, res) => send(res, 200, await newBackend.transcript(u.searchParams.get('key'))),
+  'GET /api/models': async (u, res) => send(res, 200, await newBackend.models()),
+  'POST /api/model': async (u, res, req) => { const { key, model } = JSON.parse(await readBody(req)); await newBackend.setModel(key, model); send(res, 200, { ok: true }); },
+  'POST /api/abort': async (u, res, req) => { const { key } = JSON.parse(await readBody(req)); await newBackend.abort(key); send(res, 200, { ok: true }); },
+  'GET /api/skills': async (u, res) => { const s = await newBackend.call('skills.status', {}); send(res, 200, (s.skills || []).filter(k => k.eligible && !k.disabled).map(k => ({ name: k.name, description: k.description }))); },
+  'GET /api/cron': async (u, res) => send(res, 200, await newBackend.call('cron.list', { includeDisabled: true })),
+  'GET /api/subagents': async (u, res) => send(res, 200, []),
+  'GET /api/approvals': async (u, res) => send(res, 200, []),
+  'POST /api/approvals/resolve': async (u, res, req) => { const { id, decision } = JSON.parse(await readBody(req)); await newBackend.call('exec.approval.resolve', { id, decision }); send(res, 200, { ok: true }); },
+  'GET /api/ctxcost': async (u, res) => send(res, 200, { report: null }),
+  'GET /api/info': async (u, res) => { const st = await newBackend.status(); send(res, 200, { claw: getClawVersion(), openclaw: st.server || st.openclaw, update: null, clawUpdate: getClawUpdate(), credit: getCredit(), gsk: { current: st.gsk, latest: gskVersions().latest }, backend: 'new', backendState: st.state, backendError: st.error }); },
+  'POST /api/send': async (u, res, req) => {
+    let { key, message, files, model } = JSON.parse(await readBody(req));
+    files = Array.isArray(files) ? files.slice(0, 20) : [];
+    if ((!message || !message.trim()) && !files.length) return send(res, 400, { error: '消息为空' });
+    if (!key) key = 'agent:main:studio-' + Date.now();
+    if (model) { try { await newBackend.setModel(key, model); } catch {} }
+    fs.mkdirSync(UPLOADS, { recursive: true });
+    const saved = [], attachments = [];
+    for (const f of files) { const buf = Buffer.from(f.b64, 'base64'); const p = path.join(UPLOADS, Date.now() + '-' + Math.random().toString(36).slice(2, 6) + '-' + safeName(f.name)); fs.writeFileSync(p, buf); saved.push(p);
+      if (/^image\//.test(f.mime || '') && buf.length <= 5e6) attachments.push({ type: 'image', mimeType: f.mime, fileName: f.name, content: f.b64 }); }
+    let text = (message || '').trim(); if (saved.length) text += (text ? '\n\n' : '') + '[Attached files]\n' + saved.join('\n');
+    const r = await newBackend.send({ key, message: text, attachments }); send(res, 200, { ok: true, key, runId: r.runId, saved });
+  },
+  'GET /api/events': async (u, res, req) => {
+    const key = u.searchParams.get('key');
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' }); res.write(': ok\n\n');
+    let off = null; try { off = await newBackend.subscribe(key && key !== '__approvals__' ? key : '', o => res.write('data: ' + JSON.stringify(o) + '\n\n')); }
+    catch (e) { res.write('event: gwerror\ndata: ' + JSON.stringify(e.message) + '\n\n'); }
+    const ka = setInterval(() => res.write(': ka\n\n'), 15000); req.on('close', () => { off && off(); clearInterval(ka); });
+  },
+};
+
+// gsk 版本：内置（Genspark Claw 附带）/ 最新（gsk 自己记录的 npm 检查结果）
+function gskVersions() {
+  const rd = p => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
+  return { bundled: (rd(GSK_PKG) || {}).version || null, latest: (rd(path.join(require('os').homedir(), '.genspark-tool-cli', 'update-meta.json')) || {}).latest_version || null };
+}
+
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   // 静态资源：图标 / manifest
@@ -636,6 +681,10 @@ http.createServer(async (req, res) => {
     try { res.writeHead(200, { 'Content-Type': ct, 'Cache-Control': 'max-age=86400' }); return res.end(fs.readFileSync(fp)); } catch { return send(res, 404, { error: 'not found' }); }
   }
   if (req.method === 'GET' && u.pathname === '/favicon.ico') { try { res.writeHead(200, { 'Content-Type': 'image/x-icon' }); return res.end(fs.readFileSync(path.join(__dirname, 'app', 'icon.ico'))); } catch {} }
+  // 后端切换：请求带 backend=new（查询参数或 x-cs-backend 头）时走官方 OpenClaw 适配层
+  const be = u.searchParams.get('backend') || req.headers['x-cs-backend'];
+  if (be === 'new') { const nh = newRoutes[(req.method === 'HEAD' ? 'GET' : req.method) + ' ' + u.pathname];
+    if (nh) { try { return await nh(u, res, req); } catch (e) { if (!res.headersSent) return send(res, 502, { error: '官方 OpenClaw：' + e.message }); return; } } }
   const h = routes[(req.method === 'HEAD' ? 'GET' : req.method) + ' ' + u.pathname];
   if (!h) return send(res, 404, { error: 'not found' });
   try { await h(u, res, req); }
