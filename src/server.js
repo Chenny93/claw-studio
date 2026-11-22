@@ -215,6 +215,16 @@ function writeWs(p) {
   const tmp = WSF + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(d, null, 2), 'utf8'); fs.renameSync(tmp, WSF);
   return d;
 }
+// 每个会话独立的工作区：发送前写入全局 workspace-folder.json（不改动最近列表，避免刷屏）
+function syncWsForSession(key, explicit) {
+  try {
+    const meta = loadMeta(); let p = explicit !== undefined ? (explicit || null) : ((meta[key] || {}).workspace || null);
+    if (explicit !== undefined) { meta[key] = meta[key] || {}; if (p) meta[key].workspace = p; else delete meta[key].workspace; saveMeta(meta); }
+    if (p && !fs.existsSync(p)) p = null;
+    const d = readWs(); if ((d.path || null) === p) return;
+    if (p) writeWs(p); else { const raw = fs.readFileSync(WSF, 'utf8'); const j = JSON.parse(raw); j.path = null; j.current = null; j.updatedAt = Date.now(); const tmp = WSF + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(j, null, 2), 'utf8'); fs.renameSync(tmp, WSF); }
+  } catch (e) { console.error('syncWs', e.message); }
+}
 function pickFolder(initial) {
   // Windows 原生文件夹选择窗口（置顶显示）
   const ps = `Add-Type -AssemblyName System.Windows.Forms;$f=New-Object System.Windows.Forms.Form;$f.TopMost=$true;$f.ShowInTaskbar=$false;$f.WindowState='Minimized';$f.Show();$f.Hide();$d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.Description='选择 Claw 的工作区文件夹';$d.ShowNewFolderButton=$true;${initial ? "$d.SelectedPath='" + initial.replace(/'/g, "''") + "';" : ''}if($d.ShowDialog($f) -eq 'OK'){[Console]::OutputEncoding=[Text.Encoding]::UTF8;Write-Output $d.SelectedPath}`;
@@ -371,6 +381,7 @@ function memFiles() {
   const out = [], W = WORKSPACE;
   const add = (group, rel) => { const p = path.join(W, rel); try { const st = fs.statSync(p); if (st.isFile()) out.push({ group, rel: rel.split(path.sep).join('/'), size: st.size, updatedAt: st.mtimeMs }); } catch {} };
   for (const f of ['MEMORY.md', 'USER.md', 'SOUL.md', 'IDENTITY.md', 'TOOLS.md', 'HEARTBEAT.md', 'AGENTS.md']) add(f === 'MEMORY.md' || f === 'USER.md' ? '长期记忆' : '核心设定', f);
+  try { for (const f of fs.readdirSync(path.join(W, 'memory', 'topics')).filter(f => f.endsWith('.md')).sort()) add('主题记忆', path.join('memory', 'topics', f)); } catch {}
   try { for (const f of fs.readdirSync(path.join(W, 'memory')).filter(f => f.endsWith('.md')).sort().reverse()) add('每日笔记', path.join('memory', f)); } catch {}
   try { (function walk(d, rel) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const r = path.join(rel, e.name); if (e.isDirectory()) { if (e.name !== 'handoffs') walk(path.join(d, e.name), r); } else if (e.name.endsWith('.md')) add('任务档案', r); } })(path.join(W, 'tasks'), 'tasks'); } catch {}
   return out;
@@ -480,11 +491,12 @@ const routes = {
     send(res, 200, { ok: true, model: r.entry && r.entry.model });
   },
   'POST /api/send': async (u, res, req) => {
-    let { key, message, files, model } = JSON.parse(await readBody(req));
+    const body = JSON.parse(await readBody(req)); let { key, message, files, model } = body;
     files = Array.isArray(files) ? files.slice(0, 20) : [];
     if ((!message || !message.trim()) && !files.length) return send(res, 400, { error: '消息为空' });
     if (!key) key = 'agent:main:chat-' + Date.now();
     if (model) { try { await gw.call('sessions.patch', { key, model }); } catch {} }
+    syncWsForSession(key, body.workspace);
     // 所有附件都存到 workspace\uploads，路径附在消息末尾（与 Claw 原界面一致）；图片额外作为多模态附件发送
     fs.mkdirSync(UPLOADS, { recursive: true });
     const saved = [], attachments = [];
@@ -515,14 +527,16 @@ const routes = {
     }, 500);
   },
   'GET /api/workspace': (u, res) => {
-    const d = readWs();
+    const d = readWs(); const sk = u.searchParams.get('key');
+    if (sk !== null) { const m = loadMeta()[sk] || {}; d.path = m.workspace || null; }   // 按会话：没有 key 记录 = 未设置
     send(res, 200, { path: d.path, exists: d.path ? fs.existsSync(d.path) : null, recent: (d.recentFolders || []).map(r => ({ path: r.path, lastUsed: r.lastUsed, exists: fs.existsSync(r.path) })) });
   },
   'POST /api/workspace': async (u, res, req) => {
-    let { path: p, pick } = JSON.parse(await readBody(req) || '{}');
+    let { path: p, pick, key: sk } = JSON.parse(await readBody(req) || '{}');
     if (pick) { p = await pickFolder(readWs().path); if (!p) return send(res, 200, { cancelled: true }); }
     if (p) { p = path.resolve(p); if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) return send(res, 400, { error: '文件夹不存在：' + p }); }
     const d = writeWs(p || null);
+    if (sk) { const meta = loadMeta(); meta[sk] = meta[sk] || {}; if (p) meta[sk].workspace = p; else delete meta[sk].workspace; saveMeta(meta); }
     send(res, 200, { ok: true, path: d.path });
   },
   'GET /api/ctxcost': (u, res) => send(res, 200, ctxCost(u.searchParams.get('key')) || { report: null }),

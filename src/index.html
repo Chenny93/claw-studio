@@ -854,7 +854,7 @@ document.addEventListener('keydown',e=>{
 async function open(key){
   setTimeout(loadSubs,300);
   if(queue.length){queue.length=0;renderQueue();}quote=null;editing=null;if(typeof renderQ==='function')renderQ();$('#main').classList.remove('home');newMode=false;setBusy(null);liveEl=null;
-  selKey=key;render();loadCacheInfo(key);const se=$('#list .it.sel');if(se)se.scrollIntoView({block:'nearest'});showHdr();$('#comp').style.display='block';subscribe(key);
+  selKey=key;render();loadCacheInfo(key);loadWs();const se=$('#list .it.sel');if(se)se.scrollIntoView({block:'nearest'});showHdr();$('#comp').style.display='block';subscribe(key);
   $('#msgs').innerHTML='<div class="empty hint" style="text-align:center;margin-top:20vh">加载中…</div>';
   const t=await api('/api/transcript?key='+encodeURIComponent(key));
   if(selKey!==key)return;
@@ -938,7 +938,8 @@ document.addEventListener('click',e=>{if(!e.target.closest('.mp')&&!e.target.clo
 // ---------- 工作区 ----------
 let wsState=null;
 const base=p=>p?p.replace(/[\\/]+$/,'').split(/[\\/]/).pop():'';
-async function loadWs(){try{wsState=await api('/api/workspace');}catch{wsState=null;}renderWsBtn();}
+let pendingWs=undefined;   // 新对话（还没有 key）时选择的工作区，首条消息发送时带上
+async function loadWs(){const k=newMode?null:selKey;try{wsState=await api('/api/workspace'+(k?'?key='+encodeURIComponent(k):'?key='));}catch{wsState=null;}if(!k&&wsState)wsState.path=pendingWs||null;renderWsBtn();}
 function renderWsBtn(){
   const p=wsState&&wsState.path;$('#wsb').classList.toggle('set',!!p);
   $('#wsb').innerHTML='<span>📁</span><span class="wn">'+(p?esc(base(p)):'工作区')+'</span>';$('#wsb').title=p?'当前工作区：'+p:'选择本地工作区';
@@ -950,6 +951,8 @@ function renderWsPop(){
   $('#wsrec').innerHTML=rec.length?'<div class="mg" style="padding:8px 14px 2px">最近使用</div>'+rec.map(r=>'<div class="wr '+(r.exists?'':'miss')+'" data-p="'+esc(r.path)+'" title="'+esc(r.path)+'"><span>📂</span><div class="wp"><b>'+esc(base(r.path))+'</b><span>'+esc(r.path)+'</span></div><span class="hint">'+(r.exists?rel(r.lastUsed):'已不存在')+'</span></div>').join(''):'';
 }
 async function setWs(body){
+  if(newMode||!selKey){if(body.pick||body.path!==undefined){try{const r=await api('/api/workspace',body);if(r.cancelled){toast('已取消');return;}pendingWs=r.path||null;await loadWs();renderWsPop();toast(r.path?'✓ 新对话将使用 '+base(r.path):'已清除工作区');if(r.path)closePops();}catch(e){toast('失败：'+e.message);}return;}}
+  body.key=selKey;
   try{const r=await api('/api/workspace',body);if(r.cancelled){toast('已取消');return;}await loadWs();renderWsPop();toast(r.path?'✓ 工作区：'+base(r.path):'已清除工作区');if(r.path)closePops();}
   catch(e){toast('⚠️ '+e.message);}
 }
@@ -1115,13 +1118,14 @@ async function sendMsg(){
   $('#st').textContent=sending.length?'正在上传 '+sending.length+' 个附件…':'';
   try{
     const fl=[];for(const f of sending)fl.push({name:f.name,mime:f.mime,b64:await toB64(f.file)});
-    const r=await api('/api/send',{key,message:text,files:fl,model:model&&model!==defModel?model:undefined});
+    const sb={key,message:text,files:fl,model:model&&model!==defModel?model:undefined};if(pendingWs!==undefined&&!cacheInfo.key){sb.workspace=pendingWs||'';}pendingWs=undefined;
+    const r=await api('/api/send',sb);
     setBusy(r.runId);setTimeout(load,1500);cacheInfo.t=0;
   }catch(e){if(liveEl)liveEl.remove();liveEl=null;bubble('assistant','⚠️ 发送失败：'+e.message);setBusy(null);}
   $('#sendb').disabled=false;$('#inp').focus();
 }
 $('#sendb').onclick=sendMsg;
-$('#newbtn').onclick=()=>{$('#main').classList.remove('home');if(es)es.close();newMode=true;selKey=null;setBusy(null);render();$('#comp').style.display='block';setModelSel(defModel);$('#hdr h2').textContent='新对话';$('#hdr .k').textContent='发送第一条消息后创建';hero(true);$('#inp').focus();};
+$('#newbtn').onclick=()=>{pendingWs=undefined;setTimeout(loadWs,0);$('#main').classList.remove('home');if(es)es.close();newMode=true;selKey=null;setBusy(null);render();$('#comp').style.display='block';setModelSel(defModel);$('#hdr h2').textContent='新对话';$('#hdr .k').textContent='发送第一条消息后创建';hero(true);$('#inp').focus();};
 
 function goHome(){if(es)es.close();newMode=true;selKey=null;setBusy(null);if(all.length)render();$('#main').classList.add('home');$('#comp').style.display='block';setModelSel(defModel);hero(false);}
 $('#homebtn').onclick=goHome;
