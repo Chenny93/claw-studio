@@ -11,6 +11,7 @@ const { STATE, SDIR, WORKSPACE, LOGDIR, CLAW_EXE, ASAR, PORT } = C;
 fs.mkdirSync(C.DATA_DIR, { recursive: true });
 const UPLOADS = path.join(C.DATA_DIR, 'uploads');
 const META = path.join(C.DATA_DIR, 'meta.json');
+const GSK_PKG = path.join(C.CLAW_ROOT, 'bundled-resources', 'openclaw', 'node_modules', '@genspark', 'cli', 'package.json');
 function applyClawEnv(exe) {
   exe = exe || process.execPath;
   if (!process.env.GENCLAW_ELECTRON_BIN && exe) process.env.GENCLAW_ELECTRON_BIN = exe;   // Claw 的 node.cmd / gsk 包装脚本需要它
