@@ -347,7 +347,7 @@ async function getModels() {
 // ---------- 自检 ----------
 const SELFTEST_FILE = path.join(C.DATA_DIR, 'selftest_last.json');
 let selftestFn = null;
-function getSelftest() { if (!selftestFn) selftestFn = require('./selftest')({ gw, STATE, SDIR, LOGDIR, getCredit, getClawVersion: () => { clawVersion = null; return getClawVersion(); }, getClawUpdate, CLAW_EXE }); return selftestFn; }
+function getSelftest() { if (!selftestFn) selftestFn = require('./selftest')({ gw, STATE, SDIR, LOGDIR, getCredit, getClawVersion: () => { clawVersion = null; return getClawVersion(); }, getClawUpdate, CLAW_EXE, PORT }); return selftestFn; }
 async function runSelftest(deep) { const r = await getSelftest()(deep); fs.writeFileSync(SELFTEST_FILE, JSON.stringify(r, null, 2)); return r; }
 // 启动 20 秒后：如果 Claw / OpenClaw 版本和上次自检时不同，自动跑一次（只读，不花 token）
 setTimeout(async () => {

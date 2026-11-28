@@ -2,7 +2,7 @@
 // 默认只读、不花 token；deep=true 时额外向测试会话发一条消息做端到端测试
 const fs = require('fs'), path = require('path');
 module.exports = (ctx) => async function selftest(deep) {
-  const { gw, STATE, SDIR, LOGDIR, getCredit, getClawVersion, getClawUpdate, CLAW_EXE } = ctx;
+  const { gw, STATE, SDIR, LOGDIR, getCredit, getClawVersion, getClawUpdate, CLAW_EXE, PORT } = ctx;
   const R = [];
   const add = (group, name, ok, detail, fix) => R.push({ group, name, status: ok === true ? 'ok' : ok === 'warn' ? 'warn' : 'fail', detail: String(detail || ''), fix: fix || '' });
   const T = async (group, name, fn, fix) => { try { const r = await fn(); add(group, name, r[0], r[1], fix); } catch (e) { add(group, name, false, e.message, fix); } };
@@ -92,6 +92,23 @@ module.exports = (ctx) => async function selftest(deep) {
       return [/ok/i.test(t), '回复：' + t.slice(0, 40)];
     }, '发消息链路坏了：检查 chat.send 参数和 chat 事件格式（gw.js / server.js /api/events）');
   }
+  // ---- 接口冒烟：前端（侧栏账户信息、模型、技能、定时任务、记忆、后台面板…）用到的只读接口逐个实际请求 ----
+  await T('Studio', '前端接口冒烟（账户信息/模型/技能/定时任务等）', async () => {
+    const http = require('http');
+    const EPS = ['/api/ping', '/api/info', '/api/sessions', '/api/models', '/api/skills', '/api/cron', '/api/subagents', '/api/approvals', '/api/bg',
+      '/api/backends', '/api/usage?days=7', '/api/workspace', '/api/memory/list', '/api/memory/health', '/api/claw-update/status', '/api/logs'];
+    const get = p => new Promise(res => { const rq = http.get({ host: '127.0.0.1', port: PORT || 28900, path: p, timeout: 30000 }, r => { const ch = []; r.on('data', d => ch.push(d)); r.on('end', () => res({ code: r.statusCode, body: Buffer.concat(ch).toString('utf8') })); });
+      rq.on('timeout', () => { rq.destroy(); res({ code: 0, body: '超时' }); }); rq.on('error', e => res({ code: 0, body: e.message })); });
+    const bad = [];
+    for (const p of EPS) {
+      const r = await get(p); let j = null; try { j = JSON.parse(r.body); } catch {}
+      const err = r.code < 200 || r.code >= 300 ? 'HTTP ' + r.code : j && j.error ? String(j.error) : null;
+      const ref = /\b[A-Za-z_$][\w$]* is not defined|Cannot read propert|is not a function/.exec(r.body);
+      if (err || ref) bad.push(p.replace('/api/', '') + '：' + (ref ? ref[0] : err).slice(0, 80));
+    }
+    return bad.length ? [false, bad.length + '/' + EPS.length + ' 个接口出错 — ' + bad.join('；')] : [true, EPS.length + ' 个接口全部正常'];
+  }, '多半是 server.js 引用了没定义的变量（开源版由 _oss.js 生成时漏掉定义最常见），看 server.err.log 和对应路由');
+
   const sum = { ok: R.filter(r => r.status === 'ok').length, warn: R.filter(r => r.status === 'warn').length, fail: R.filter(r => r.status === 'fail').length };
   return { at: new Date().toISOString(), claw: getClawVersion(), openclaw: hello && hello.server && hello.server.version, summary: sum, results: R };
 };
