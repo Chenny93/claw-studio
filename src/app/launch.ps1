@@ -71,9 +71,22 @@ if (-not (PortUp $GwPort)) {
 # ---------- 2. Claw Studio 服务 ----------
 if (-not (PortUp $UiPort)) {
   Show-Splash '正在启动 Claw Studio 服务…'
-  $env:ELECTRON_RUN_AS_NODE = '1'; $env:GENCLAW_ELECTRON_BIN = $ClawExe   # Claw 自带的 node/gsk 包装脚本需要它
-  Start-Process -FilePath $ClawExe -ArgumentList 'server.js' -WorkingDirectory $Root -WindowStyle Hidden `
-    -RedirectStandardError (Join-Path $DataDir 'server.err.log') -RedirectStandardOutput (Join-Path $DataDir 'server.out.log')
+  # Prefer a standalone Node + supervisor: the Claw installer kills every Claw.exe during updates,
+  # so borrowing Claw's Electron would take Claw Studio down with it. Override with CLAW_STUDIO_NODE.
+  $IndepNode = @($env:CLAW_STUDIO_NODE, 'D:\claw-runtime\node\node.exe') + @((Get-Command node.exe -ErrorAction SilentlyContinue).Source) | Where-Object { $_ -and (Test-Path $_) -and ($_ -notlike '*Genspark Claw*') } | Select-Object -First 1
+  $env:GENCLAW_ELECTRON_BIN = $ClawExe
+  if ($IndepNode) {
+    Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+    Start-Process -FilePath $IndepNode -ArgumentList 'supervise.js' -WorkingDirectory $Root -WindowStyle Hidden
+    L "started ui server via supervisor: $IndepNode"
+  } else {
+    $env:ELECTRON_RUN_AS_NODE = '1'
+    $compat = Join-Path $ClawRoot 'bin\electron-compat.js'
+    $nodeArgs = @(); if (Test-Path $compat) { $nodeArgs += '--require', ('"' + $compat + '"') }; $nodeArgs += 'server.js'
+    Start-Process -FilePath $ClawExe -ArgumentList $nodeArgs -WorkingDirectory $Root -WindowStyle Hidden `
+      -RedirectStandardError (Join-Path $DataDir 'server.err.log') -RedirectStandardOutput (Join-Path $DataDir 'server.out.log')
+    L "started ui server via $ClawExe (no standalone node; will stop when Claw updates)"
+  }
   $sw = [Diagnostics.Stopwatch]::StartNew()
   while (-not (PortUp $UiPort) -and $sw.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 250 }
   if (-not (PortUp $UiPort)) { Fail ("Claw Studio 服务启动失败。`n日志：" + (Join-Path $DataDir 'server.err.log')) }

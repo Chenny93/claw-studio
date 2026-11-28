@@ -11,6 +11,23 @@ const { STATE, SDIR, WORKSPACE, LOGDIR, CLAW_EXE, ASAR, PORT } = C;
 fs.mkdirSync(C.DATA_DIR, { recursive: true });
 const UPLOADS = path.join(C.DATA_DIR, 'uploads');
 const META = path.join(C.DATA_DIR, 'meta.json');
+function applyClawEnv(exe) {
+  exe = exe || process.execPath;
+  if (!process.env.GENCLAW_ELECTRON_BIN && exe) process.env.GENCLAW_ELECTRON_BIN = exe;   // Claw 的 node.cmd / gsk 包装脚本需要它
+  try {
+    const bin = path.join(process.env.APPDATA || '', 'Genspark Claw', 'bin');
+    const gskBin = path.join(process.env.APPDATA || '', 'Genspark Claw', 'bundled-resources', 'openclaw', 'node_modules', '.bin');
+    const parts = (process.env.PATH || '').split(';');
+    for (const p of [gskBin, bin]) if (fs.existsSync(p) && !parts.some(x => x.toLowerCase() === p.toLowerCase())) parts.unshift(p);
+    process.env.PATH = parts.join(';');
+  } catch {}
+  try {
+    const t = fs.readFileSync(path.join(STATE, 'openclaw.json'), 'utf8');
+    const m = t.match(/["']?\benv["']?\s*:\s*\{[\s\S]*?["']?\bvars["']?\s*:\s*\{([\s\S]*?)\}/);
+    if (m) for (const kv of m[1].matchAll(/["']?([A-Z_][A-Z0-9_]*)["']?\s*:\s*["']([^"']*)["']/g)) if (!process.env[kv[1]]) process.env[kv[1]] = kv[2];
+  } catch {}
+}
+
 const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp)$/i;
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' };
 
@@ -193,7 +210,56 @@ function getClawUpdate() {
     if (v && fs.existsSync(exe) && vnum(v) > vnum(cur)) { r.ready = true; r.installer = exe; r.sha512 = info.sha512; if (vnum(v) > vnum(r.latest)) r.latest = v; }
   } catch {}
   r.available = vnum(r.latest) > vnum(cur);
+  if (r.available && !r.ready) { const st = stagedInstaller(r.latest); const man = st && updManifest(r.latest);
+    if (st && man && fs.statSync(st).size === man.size) { r.ready = true; r.installer = st; r.sha512Prefix = man.sha512; r.staged = true; } }
+  if (dl && dl.version === r.latest) r.download = { state: dl.state, got: dl.got, size: dl.size, error: dl.error || null };
   return r;
+}
+// ---- 自行下载安装包：官方更新器没下好时用。来源/大小/sha512 都取自 Claw 日志里官方更新源返回的清单 ----
+const STAGE_DIR = path.join(path.dirname(UPD_DIR), 'staging');
+let dl = null;   // { version, url, size, got, state: 'downloading'|'done'|'error', error, file }
+function updManifest(version) {
+  try {
+    const files = fs.readdirSync(LOGDIR).filter(f => f.startsWith('app.log')).map(f => ({ f, t: fs.statSync(path.join(LOGDIR, f)).mtimeMs })).sort((a, b) => b.t - a.t);
+    for (const { f } of files.slice(0, 24)) {
+      const lines = fs.readFileSync(path.join(LOGDIR, f), 'utf8').split('\n');
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const m = lines[i].match(/\[Update\] Files: (\[.*\])\s*$/); if (!m) continue;
+        try { for (const x of JSON.parse(m[1])) if (/\.exe$/i.test(x.url) && x.url.includes(version)) return { url: x.url, size: x.size, sha512: x.sha512 }; } catch {}
+        // 日志被截断时退而求其次：用正则取 url/size/sha512 前缀
+        const u = lines[i].match(new RegExp('"url":"(https://[^"]+' + version.replace(/\./g, '\\.') + '\\.exe)","size":(\\d+),"sha512":"([^"]+)"'));
+        if (u) return { url: u[1], size: +u[2], sha512: u[3] };
+      }
+    }
+  } catch {}
+  return null;
+}
+function stagedInstaller(version) { const p = path.join(STAGE_DIR, 'GenClaw-win-x64-' + version + '.exe'); return fs.existsSync(p) ? p : null; }
+function startDownload(version) {
+  if (dl && dl.version === version && dl.state === 'downloading') return dl;
+  const man = updManifest(version);
+  if (!man) throw new Error('在 Claw 日志里找不到 ' + version + ' 的官方下载清单，请在 Claw 里点一次"检查更新"');
+  if (!/^https:\/\/[a-z0-9.-]+\.genspark\.ai\//.test(man.url)) throw new Error('下载地址不是 genspark.ai 官方域名，已拒绝：' + man.url);
+  fs.mkdirSync(STAGE_DIR, { recursive: true });
+  const file = path.join(STAGE_DIR, 'GenClaw-win-x64-' + version + '.exe'), part = file + '.part';
+  dl = { version, url: man.url, size: man.size, sha512: man.sha512, got: 0, state: 'downloading', file };
+  const args = ['-sSL', '--fail', '-o', part, man.url];
+  const px = process.env.HTTPS_PROXY || process.env.https_proxy; if (px) args.unshift('--proxy', px);
+  const c = require('child_process').spawn('curl.exe', args, { windowsHide: true });
+  const tick = setInterval(() => { try { dl.got = fs.statSync(part).size; } catch {} }, 1000);
+  c.on('error', e => { clearInterval(tick); dl.state = 'error'; dl.error = 'curl 启动失败：' + e.message; });
+  c.on('exit', async code => {
+    clearInterval(tick);
+    if (code !== 0) { dl.state = 'error'; dl.error = '下载失败（curl 退出码 ' + code + '）'; try { fs.unlinkSync(part); } catch {} return; }
+    try {
+      const st = fs.statSync(part); dl.got = st.size;
+      if (man.size && st.size !== man.size) throw new Error('大小不符：' + st.size + ' ≠ ' + man.size);
+      const h = await sha512b64(part);
+      if (man.sha512 && !h.startsWith(man.sha512.replace(/\.+$/, ''))) throw new Error('sha512 不符');
+      fs.renameSync(part, file); dl.state = 'done';
+    } catch (e) { dl.state = 'error'; dl.error = '校验失败：' + e.message; try { fs.unlinkSync(part); } catch {} }
+  });
+  return dl;
 }
 function sha512b64(file) {
   return new Promise((res, rej) => { const h = require('crypto').createHash('sha512'); const s = fs.createReadStream(file); s.on('data', d => h.update(d)); s.on('end', () => res(h.digest('base64'))); s.on('error', rej); });
@@ -421,6 +487,7 @@ function readBody(req) { return new Promise((r, j) => { const ch = []; req.on('d
 const safeName = n => String(n || 'file').replace(/[\\/:*?"<>|\r\n]/g, '_').slice(-120);
 
 const routes = {
+  'GET /api/ping': (u, res) => send(res, 200, { ok: true, pid: process.pid, node: process.version, electron: !!process.versions.electron, up: process.uptime() }),
   'GET /': (u, res) => send(res, 200, fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), 'text/html; charset=utf-8'),
   'GET /api/sessions': (u, res) => send(res, 200, listSessions()),
   'GET /api/transcript': (u, res) => {
@@ -516,9 +583,10 @@ const routes = {
   'POST /api/claw-update': async (u, res) => {
     const up = getClawUpdate();
     if (!up.available) return send(res, 400, { error: '当前已是最新版本' });
-    if (!up.ready) return send(res, 409, { error: '新版本安装包还在后台下载中，请稍后再试（Claw 会自动下载）' });
+    if (!up.ready) { try { const d = startDownload(up.latest); return send(res, 202, { downloading: true, got: d.got, size: d.size }); } catch (e) { return send(res, 500, { error: e.message }); } }
     // 校验安装包完整性（与 Claw 自带更新器同样的 sha512）
     const got = await sha512b64(up.installer);
+    if (up.sha512Prefix && !got.startsWith(up.sha512Prefix.replace(/\.+$/, ''))) return send(res, 500, { error: '安装包校验失败（sha512 不匹配），已取消。' });
     if (up.sha512 && got !== up.sha512) return send(res, 500, { error: '安装包校验失败（sha512 不匹配），已取消。请在 Claw 里重新检查更新。' });
     send(res, 200, { ok: true, version: up.latest });
     // 与 Claw 内置更新相同的参数：安装后自动重新启动 Claw
@@ -526,6 +594,7 @@ const routes = {
       require('child_process').spawn(up.installer, ['--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
     }, 500);
   },
+  'GET /api/claw-update/status': (u, res) => send(res, 200, getClawUpdate()),
   'GET /api/workspace': (u, res) => {
     const d = readWs(); const sk = u.searchParams.get('key');
     if (sk !== null) { const m = loadMeta()[sk] || {}; d.path = m.workspace || null; }   // 按会话：没有 key 记录 = 未设置
