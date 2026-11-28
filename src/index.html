@@ -493,6 +493,9 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 #upd .sec{height:34px;padding:0 14px;border:1px solid var(--bd);background:var(--panel);border-radius:10px;font-size:13px}
 #upd .x{position:absolute;top:10px;right:10px}
 #info .updbtn{margin-top:8px;width:100%;height:30px;border:none;border-radius:8px;background:var(--ubg);color:#fff;font-weight:600;font-size:12.5px}
+#newbuild{position:fixed;left:50%;top:72px;transform:translateX(-50%);display:none;align-items:center;gap:10px;background:#1d4ed8;color:#fff;padding:8px 10px 8px 14px;border-radius:12px;font-size:13px;box-shadow:var(--shadow2);z-index:89;animation:in .25s}
+#newbuild .sub{color:#fff;opacity:.92;font-size:12.5px}#newbuild button{border:none;border-radius:8px;padding:5px 12px;background:#fff;color:#1d4ed8;font-weight:600;font-size:12.5px;cursor:pointer}
+#newbuild button.x{background:transparent;color:#fff;font-weight:400;padding:4px 6px;opacity:.8}#newbuild button.x:hover{opacity:1}
 #offline{position:fixed;left:50%;top:14px;transform:translateX(-50%);display:none;align-items:center;gap:10px;background:#b42318;color:#fff;padding:9px 14px;border-radius:12px;font-size:13px;box-shadow:var(--shadow2);z-index:90}#offline.ok{background:#067647}#offline .dot{width:8px;height:8px;border-radius:50%;background:#fff;animation:blink 1s infinite}#offline button{border:none;border-radius:8px;padding:4px 10px;background:rgba(255,255,255,.2);color:#fff;font-size:12px;cursor:pointer}@keyframes blink{50%{opacity:.3}}
 #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:12px;font-size:13px;box-shadow:var(--shadow2);opacity:0;pointer-events:none;transition:all .25s;z-index:70}
 #toast.show{opacity:1;transform:translateX(-50%)}
@@ -572,6 +575,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 <div id="lb"><img><button class="nav prev" title="上一张 (←)">‹</button><button class="nav next" title="下一张 (→)">›</button><button class="cls" title="关闭 (Esc)">✕</button><div class="cap"><span class="ct"></span><span class="nm"></span><span class="mt"></span><button class="del" title="从待发送附件中移除 (Delete)">移除</button></div></div>
 <div id="toast"></div>
 <div id="secwarn"></div>
+<div id="newbuild"><span>🆕 Claw Studio 已更新</span><span class="sub">刷新后才能用上新功能，输入框里的草稿会保留</span><button id="nbgo">立即刷新</button><button id="nbx" class="x" title="稍后（本次不再提示这一版）">✕</button></div>
 <div id="offline"><span class="dot"></span><span id="offt">与 Claw Studio 后台的连接断开了，正在重连…</span><button id="offr">重新加载</button></div>
 <div id="stban"><span id="stbt"></span><button class="tb on" id="stbo">查看</button><button class="ib" id="stbx">✕</button></div>
 <div id="upd"><button class="ib x" id="updx" title="稍后提醒">✕</button>
@@ -1724,9 +1728,28 @@ goHome();
 load();loadModels();loadSkills();loadInfo();loadWs();
 setInterval(load,30000);setInterval(loadInfo,120000);
 // ---- 断线检测：后台没了就显示横幅，恢复后重新订阅/刷新，不用关窗口 ----
-(function(){let down=0,pid=null;const B=$('#offline');$('#offr').onclick=()=>location.reload();
+// ---- 前端代码更新提醒 ----
+const MY_BUILD=(document.querySelector('meta[name="cs-build"]')||{}).content||'';
+let nbDismissed='';
+function saveDraftAndReload(){
+  try{sessionStorage.csDraft=JSON.stringify({text:$('#inp').value,key:selKey||null,newMode:!!newMode,at:Date.now()});}catch{}
+  location.reload();
+}
+function checkBuild(b){
+  if(!b||!MY_BUILD||b===MY_BUILD||b===nbDismissed)return;
+  $('#newbuild').style.display='flex';$('#newbuild').dataset.b=b;
+}
+$('#nbgo').onclick=saveDraftAndReload;
+$('#nbx').onclick=()=>{nbDismissed=$('#newbuild').dataset.b||'';$('#newbuild').style.display='none';};
+// 刷新后恢复草稿（5 分钟内有效）
+(function(){let d=null;try{d=JSON.parse(sessionStorage.csDraft||'null');}catch{}sessionStorage.removeItem('csDraft');
+  if(!d||Date.now()-d.at>5*60e3)return;
+  setTimeout(async()=>{try{if(d.key&&!d.newMode){await open(d.key);}else if(d.newMode){$('#newbtn').click();}
+    if(d.text){$('#inp').value=d.text;autosize();syncSend();$('#inp').focus();}toast('✅ 已更新到最新版'+(d.text?'，草稿已恢复':''));}catch{}},600);})();
+(function(){let down=0,pid=null;const B=$('#offline');$('#offr').onclick=()=>saveDraftAndReload();
   async function ping(){let j=null;try{const c=new AbortController();const t=setTimeout(()=>c.abort(),4000);const r=await fetch('/api/ping',{cache:'no-store',signal:c.signal});clearTimeout(t);if(r.ok)j=await r.json();}catch{}
     if(!j){down++;if(down>=2){B.classList.remove('ok');$('#offt').textContent='与 Claw Studio 后台的连接断开了（第 '+down+' 次重试）。Claw 升级/重启时会这样，恢复后自动重连…';B.style.display='flex';}return;}
+    checkBuild(j.build);
     const restarted=pid&&j.pid!==pid;pid=j.pid;
     if(down>=2||restarted){B.classList.add('ok');$('#offt').textContent='✅ 已重新连上后台';B.style.display='flex';setTimeout(()=>{B.style.display='none';},2500);
       try{load();loadInfo();loadModels();loadSkills();if(selKey){if(runId)subscribe(selKey);else open(selKey);}}catch{}}

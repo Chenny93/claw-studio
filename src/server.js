@@ -487,9 +487,17 @@ function send(res, code, body, type) {
 function readBody(req) { return new Promise((r, j) => { const ch = []; req.on('data', d => ch.push(d)); req.on('end', () => r(Buffer.concat(ch).toString('utf8'))); req.on('error', j); }); }
 const safeName = n => String(n || 'file').replace(/[\\/:*?"<>|\r\n]/g, '_').slice(-120);
 
+// ---- 前端版本号：index.html + secretscan.js 的内容哈希（mtime 变了才重算）----
+const FRONT_FILES = ['index.html', 'secretscan.js'];
+let frontBuild = { key: '', hash: '' };
+function frontHash() {
+  const key = FRONT_FILES.map(f => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
+  if (key !== frontBuild.key) { const h = require('crypto').createHash('sha256'); for (const f of FRONT_FILES) { try { h.update(fs.readFileSync(path.join(__dirname, f))); } catch {} } frontBuild = { key, hash: h.digest('hex').slice(0, 12) }; }
+  return frontBuild.hash;
+}
 const routes = {
-  'GET /api/ping': (u, res) => send(res, 200, { ok: true, pid: process.pid, node: process.version, electron: !!process.versions.electron, up: process.uptime() }),
-  'GET /': (u, res) => send(res, 200, fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), 'text/html; charset=utf-8'),
+  'GET /api/ping': (u, res) => send(res, 200, { ok: true, build: frontHash(), pid: process.pid, node: process.version, electron: !!process.versions.electron, up: process.uptime() }),
+  'GET /': (u, res) => send(res, 200, fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('<head>', '<head><meta name="cs-build" content="' + frontHash() + '">'), 'text/html; charset=utf-8'),
   'GET /api/sessions': (u, res) => send(res, 200, listSessions()),
   'GET /api/transcript': (u, res) => {
     const v = loadIndex()[u.searchParams.get('key')];

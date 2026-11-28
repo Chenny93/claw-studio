@@ -104,6 +104,7 @@ module.exports = (ctx) => async function selftest(deep) {
       const r = await get(p); let j = null; try { j = JSON.parse(r.body); } catch {}
       const err = r.code < 200 || r.code >= 300 ? 'HTTP ' + r.code : j && j.error ? String(j.error) : null;
       const ref = /\b[A-Za-z_$][\w$]* is not defined|Cannot read propert|is not a function/.exec(r.body);
+      if (p === '/api/ping' && !(j && /^[0-9a-f]{12}$/.test(j.build || ''))) bad.push('ping：缺少前端版本号 build');
       if (err || ref) bad.push(p.replace('/api/', '') + '：' + (ref ? ref[0] : err).slice(0, 80));
     }
     return bad.length ? [false, bad.length + '/' + EPS.length + ' 个接口出错 — ' + bad.join('；')] : [true, EPS.length + ' 个接口全部正常'];
