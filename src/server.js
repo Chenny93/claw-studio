@@ -766,6 +766,7 @@ http.createServer(async (req, res) => {
     const ct = { png: 'image/png', ico: 'image/x-icon', json: 'application/manifest+json' }[u.pathname.split('.').pop()];
     try { res.writeHead(200, { 'Content-Type': ct, 'Cache-Control': 'max-age=86400' }); return res.end(fs.readFileSync(fp)); } catch { return send(res, 404, { error: 'not found' }); }
   }
+  if (req.method === 'GET' && u.pathname === '/secretscan.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(path.join(__dirname, 'secretscan.js'))); }
   if (req.method === 'GET' && u.pathname === '/favicon.ico') { try { res.writeHead(200, { 'Content-Type': 'image/x-icon' }); return res.end(fs.readFileSync(path.join(__dirname, 'app', 'icon.ico'))); } catch {} }
   // 后端切换：请求带 backend=new（查询参数或 x-cs-backend 头）时走官方 OpenClaw 适配层
   const be = u.searchParams.get('backend') || req.headers['x-cs-backend'];

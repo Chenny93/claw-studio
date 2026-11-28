@@ -109,6 +109,12 @@ module.exports = (ctx) => async function selftest(deep) {
     return bad.length ? [false, bad.length + '/' + EPS.length + ' 个接口出错 — ' + bad.join('；')] : [true, EPS.length + ' 个接口全部正常'];
   }, '多半是 server.js 引用了没定义的变量（开源版由 _oss.js 生成时漏掉定义最常见），看 server.err.log 和对应路由');
 
+  await T('Studio', '发送前密钥检测（规则单测）', () => {
+    const S = require('./secretscan');
+    const a = S.scan('k=' + 'sk-proj-' + 'aB3dE5gH7jK9mN1pQ3sT5vW7yZ9aB3dE5gH7jK9'), b = S.scan('commit 026685ab1a037b4fff496ebf78057f0e72d26306 see https://github.com/x/y');
+    return [a.length === 1 && b.length === 0, '应命中 ' + a.length + '/1，误报 ' + b.length + '/0'];
+  }, 'secretscan.js 规则被改坏了：跑 node secretscan.test.js 看具体哪条');
+
   const sum = { ok: R.filter(r => r.status === 'ok').length, warn: R.filter(r => r.status === 'warn').length, fail: R.filter(r => r.status === 'fail').length };
   return { at: new Date().toISOString(), claw: getClawVersion(), openclaw: hello && hello.server && hello.server.version, summary: sum, results: R };
 };

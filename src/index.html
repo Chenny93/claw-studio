@@ -125,6 +125,19 @@ body.be-new #info{border-color:#10b981;box-shadow:0 0 0 1px #10b98155}
 #cachewarn .bt button{height:36px;border-radius:10px;border:1px solid var(--bd);background:var(--panel);font-size:13px;color:var(--fg);text-align:left;padding:0 12px}
 #cachewarn .bt button:hover{border-color:var(--acc)}#cachewarn .bt .p{background:var(--acc);border-color:var(--acc);color:#fff}
 #cachewarn .bt small{color:var(--mut);margin-left:6px}#cachewarn .bt .p small{color:#e0e7ff}
+#secwarn{position:fixed;inset:0;background:rgba(10,10,14,.72);backdrop-filter:blur(14px);display:none;align-items:center;justify-content:center;z-index:72}
+#secwarn .cw{background:var(--elev);border-radius:16px;padding:20px 22px;width:500px;max-width:calc(100vw - 32px);box-shadow:0 0 0 1px var(--bd),0 20px 50px rgba(0,0,0,.3);animation:in .15s}
+#secwarn h4{font-size:15px;margin:0 0 6px;display:flex;gap:8px;align-items:center;color:var(--bad)}
+#secwarn .sub{font-size:12.5px;color:var(--fg2);margin-bottom:10px;line-height:1.55;text-wrap:pretty}#secwarn .note{text-wrap:pretty}
+#secwarn ul{list-style:none;margin:0;padding:0;max-height:200px;overflow:auto;border:1px solid var(--bd);border-radius:10px}
+#secwarn li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 10px;font-size:12.5px;border-top:1px solid var(--bd)}#secwarn li:first-child{border-top:none}
+#secwarn li code{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--fg)}#secwarn li .where{color:var(--mut);font-size:11.5px}
+#secwarn .note{font-size:11.5px;color:var(--mut);margin-top:8px;line-height:1.5}
+#secwarn .bt{display:flex;flex-direction:column;gap:6px;margin-top:14px}
+#secwarn .bt button{height:36px;border-radius:10px;border:1px solid var(--bd);background:var(--panel);font-size:13px;color:var(--fg);text-align:left;padding:0 12px}
+#secwarn .bt button:hover{border-color:var(--acc)}#secwarn .bt .p{background:var(--acc);border-color:var(--acc);color:#fff}
+#secwarn .bt small{color:var(--mut);margin-left:6px}#secwarn .bt .p small{color:#e0e7ff}
+#secwarn .bt .danger:hover{border-color:var(--bad);color:var(--bad)}
 .cc{margin-top:12px;padding-top:12px;border-top:1px solid var(--bd2);font-size:12px}
 .cc .sb{display:flex;height:10px;border-radius:6px;overflow:hidden;margin:8px 0 6px;background:var(--bd2)}.cc .sb i{display:block;height:100%}
 .cc .lg{display:grid;grid-template-columns:auto 1fr auto;gap:3px 8px;align-items:center;color:var(--fg2)}.cc .lg s{width:9px;height:9px;border-radius:3px;display:inline-block;text-decoration:none}
@@ -558,6 +571,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 </main>
 <div id="lb"><img><button class="nav prev" title="上一张 (←)">‹</button><button class="nav next" title="下一张 (→)">›</button><button class="cls" title="关闭 (Esc)">✕</button><div class="cap"><span class="ct"></span><span class="nm"></span><span class="mt"></span><button class="del" title="从待发送附件中移除 (Delete)">移除</button></div></div>
 <div id="toast"></div>
+<div id="secwarn"></div>
 <div id="offline"><span class="dot"></span><span id="offt">与 Claw Studio 后台的连接断开了，正在重连…</span><button id="offr">重新加载</button></div>
 <div id="stban"><span id="stbt"></span><button class="tb on" id="stbo">查看</button><button class="ib" id="stbx">✕</button></div>
 <div id="upd"><button class="ib x" id="updx" title="稍后提醒">✕</button>
@@ -624,6 +638,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
     </div>
   </div>
 </div></div>
+<script src="/secretscan.js"></script>
 <script>
 // ---------- 基础 ----------
 let all=[],filter='all',selKey=null,newMode=false,es=null,runId=null,liveEl=null;
@@ -1047,7 +1062,7 @@ function addFiles(list){
 }
 const ficon=n=>/\.pdf$/i.test(n)?'📕':/\.(docx?|rtf)$/i.test(n)?'📘':/\.(xlsx?|csv)$/i.test(n)?'📗':/\.(pptx?)$/i.test(n)?'📙':/\.(zip|rar|7z)$/i.test(n)?'🗜️':/\.(mp4|mov|avi)$/i.test(n)?'🎬':/\.(mp3|wav|m4a)$/i.test(n)?'🎵':/\.(js|py|ts|java|c|cpp|html|css|json|ipynb)$/i.test(n)?'🧩':'📄';
 function renderAtt(){
-  $('#att').innerHTML=files.map((f,i)=>'<div class="chip" data-i="'+i+'" title="'+esc(f.name)+(f.url?'（点击预览）':'')+'"><div class="th">'+(f.url?'<img src="'+f.url+'">':ficon(f.name))+'</div><div class="fn">'+esc(f.name)+'</div><button class="x" data-i="'+i+'">✕</button></div>').join('');
+  $('#att').innerHTML=files.map((f,i)=>'<div class="chip" data-i="'+i+'" title="'+esc(f.name)+(f.url?'（点击预览）':'')+'"><div class="th">'+(f.url?'<img src="'+f.url+'">':ficon(f.name))+'</div><div class="fn">'+(f.redacted?'🔒 ':'')+esc(f.name)+'</div><button class="x" data-i="'+i+'">✕</button></div>').join('');
   syncSend();$('#attb').innerHTML='📎 <span>附件</span>'+(files.length?' <span class="n">'+files.length+'/'+MAXF+'</span>':'');
 }
 $('#att').onclick=e=>{const x=e.target.closest('.x');if(x){const f=files.splice(+x.dataset.i,1)[0];if(f.url)URL.revokeObjectURL(f.url);renderAtt();return;}
@@ -1106,8 +1121,53 @@ function cacheConfirm(e){return new Promise(res=>{
   document.addEventListener('keydown',kd);
   w.onclick=ev=>{if(ev.target===w)return done('cancel');const b=ev.target.closest('[data-c]');if(b)done(b.dataset.c);};
 });}
+// ---------- 发送前密钥检测（本地，规则移植自 yetone/magpie internal/redact，MIT）----------
+const SEC_TEXT=/\.(txt|md|json|jsonc|env|ya?ml|toml|ini|cfg|conf|log|csv|js|mjs|cjs|ts|py|ps1|sh|bat|cmd|sql|xml|html?|ipynb)$/i;
+async function secScan(){
+  if(!window.SecretScan)return [];
+  const out=[];const t=$('#inp').value;
+  for(const x of SecretScan.scan(t))out.push(Object.assign(x,{where:'消息正文'}));
+  for(const f of files){
+    if(f.url||!f.file||f.file.size>2e6||!(SEC_TEXT.test(f.name)||/^text\//.test(f.mime||'')))continue;
+    let s='';try{s=await f.file.text();}catch{continue;}
+    for(const x of SecretScan.scan(s))out.push(Object.assign(x,{where:'附件 '+f.name,file:f,text:s}));
+  }
+  return out;
+}
+function secConfirm(hits){return new Promise(res=>{
+  const w=$('#secwarn');const nAtt=hits.filter(x=>x.file).length,nBody=hits.length-nAtt;
+  w.innerHTML='<div class="cw"><h4>🔑 这条消息里像是有密钥</h4>'+
+    '<div class="sub">发送后会进入对话记录（也会被每周备份推到 GitHub 私有仓库）。下面的值只显示头尾：</div>'+
+    '<ul>'+hits.slice(0,12).map(x=>'<li><span>'+esc(x.label)+'<br><span class="where">'+esc(x.where)+'</span></span><code>'+esc(x.preview)+'</code></li>').join('')+(hits.length>12?'<li><span class="where">… 还有 '+(hits.length-12)+' 处</span></li>':'')+'</ul>'+
+    '<div class="note">纯本地检测，没有上传任何内容。规则来自 magpie（MIT）的密钥识别规则。误报的话直接选"仍然发送"。</div>'+
+    '<div class="bt"><button data-c="redact" class="p">替换为 [REDACTED] 再发送<small>'+(nBody?'正文 '+nBody+' 处':'')+(nBody&&nAtt?' · ':'')+(nAtt?'附件 '+nAtt+' 处（发送脱敏副本，原文件不动）':'')+'</small></button>'+
+    '<button data-c="send" class="danger">仍然发送<small>确定要让 Claw 看到原值</small></button>'+
+    '<button data-c="cancel">取消，我自己改<small>Esc</small></button></div></div>';
+  w.style.display='flex';
+  const kd=ev=>{if(ev.key==='Escape')done('cancel');};
+  const done=v=>{w.style.display='none';w.onclick=null;document.removeEventListener('keydown',kd,true);res(v);};
+  document.addEventListener('keydown',kd,true);
+  w.onclick=ev=>{if(ev.target===w)return done('cancel');const b=ev.target.closest('[data-c]');if(b)done(b.dataset.c);};
+});}
+async function secApply(hits){
+  const body=hits.filter(x=>!x.file);
+  if(body.length){$('#inp').value=SecretScan.redact($('#inp').value,body);autosize();}
+  const byFile=new Map();for(const x of hits.filter(x=>x.file)){if(!byFile.has(x.file))byFile.set(x.file,[]);byFile.get(x.file).push(x);}
+  for(const [f,hs] of byFile){const red=SecretScan.redact(hs[0].text,hs);const nf=new File([red],f.name,{type:f.mime||'text/plain'});const i=files.indexOf(f);if(i>=0)files[i]=Object.assign({},f,{file:nf,redacted:true});}
+  renderAtt();
+}
+let secSkipOnce=false;
 let skipCacheCheck=false;
 async function sendMsg(){
+  if(!secSkipOnce&&!editing&&($('#inp').value.trim()||files.length)&&!$('#inp').value.trim().startsWith('/compact')){
+    const hits=await secScan();
+    if(hits.length){
+      const c=await secConfirm(hits);
+      if(c==='cancel'){$('#inp').focus();return;}
+      if(c==='redact'){await secApply(hits);toast('🔑 已替换 '+hits.length+' 处为 [REDACTED]');}
+    }
+  }
+  secSkipOnce=false;
   if(!skipCacheCheck&&!runId&&!editing&&selKey&&!newMode&&$('#inp').value.trim()&&!$('#inp').value.trim().startsWith('/')){
     if(cacheInfo.key!==selKey||Date.now()-cacheInfo.t>60e3)await loadCacheInfo(selKey);
     const e=cacheEstimate();
