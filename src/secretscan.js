@@ -19,6 +19,14 @@
     }
     return true;
   };
+  // magpie fieldvalue.go 的思路：路径、版本号、时间戳、网址不是密钥
+  const pathish = v => /^(?:[A-Za-z]:[\\/]|~?[\\/]|\.{1,2}[\\/])/.test(v) || /[\\/][^\\/]+[\\/]/.test(v) || /^https?:/i.test(v);
+  const versionish = v => /^v?\d+(?:\.\d+){1,3}(?:[-+][0-9A-Za-z.-]+)?$/.test(v);
+  const timeish = v => /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?/.test(v);
+  // 自然语言写法的值：至少 8 位，字母和数字都要有（或 ≥16 位非纯数字），且不是路径/版本/时间/占位符
+  const namedValue = v => v.length >= 8 && !pathish(v) && !versionish(v) && !timeish(v) && keyValue(v) && !/^[a-z]+$/i.test(v);
+  // 中文名 + 为/是/：/= 后的纯数字（≥6 位）也算（密码是 12231241），但后面跟单位的不算（密钥为 2048 位）
+  const UNITS = /^\s*(?:位|比特|字节|个|次|秒|毫秒|分钟|小时|天|年|bit|byte|ms|sec|min)/i;
   const keyValue = v => notAVariable(v) && ((/\d/.test(v) && /[A-Za-z]/.test(v)) || (v.length >= 16 && !/^\d+$/.test(v)));
 
   // [kind, label, regex(必须 g), 取值组号, 校验函数]
@@ -38,6 +46,10 @@
     ['PASSWORD', '网址里的密码', /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s:@/?#"'<>]*:([^\s@/?#"'<>]{3,})@/g, 1, notAVariable],
     ['SECRET', '「密码/token/key = 值」', new RegExp('[A-Za-z0-9_.-]*' + SECRET_NAMES + '[A-Za-z0-9_.-]*' + QUOTE + '[ \\t]*[:=][ \\t]*' + QUOTE + '(' + SECRET_CH + '{8,})', 'gi'), 1, keyValue],
     ['SECRET', '「XXX_KEY = 值」', new RegExp('(?:^|[^A-Za-z0-9_.-])[A-Za-z0-9_.-]*_(?:KEY|PASS)' + QUOTE + '[ \\t]*[:=][ \\t]*' + QUOTE + '(' + SECRET_CH + '{8,})', 'g'), 1, keyValue],
+    // 英文名 + 空格 / 冒号 / = / is / 为 / 是 + 值：private key 525263twq-…、api key is xxx、token：xxx
+    ['SECRET', '「private key / token / password + 值」', /(?<![A-Za-z0-9_])(?:private[ _-]?key|priv[ _-]?key|secret[ _-]?key|access[ _-]?key|api[ _-]?key|api[ _-]?token|access[ _-]?token|auth[ _-]?token|bearer|password|passwd|passphrase|pwd|secret|token|credential|pin(?:[ ]?code)?)(?:[ \t]*(?:[:=：]|is|was|为|為|是)[ \t]*|[ \t]+)["'“「]?([A-Za-z0-9_\-./+=~!@#%^&*]{8,}[A-Za-z0-9_\-/+=~!@#%^&*])/gi, 1, v => namedValue(v)],
+    // 中文名 + 可选分隔 + 值：密码 Abc12345、密钥为 xxx、令牌：xxx、私钥是 xxx
+    ['SECRET', '「密码 / 密钥 / 令牌 + 值」', /(?:密码|密碼|口令|PIN码|安全码|密钥|密鑰|秘钥|私钥|私鑰|令牌|授权码|授權碼|api ?key|API ?Key)[ \t]*(?:[:：=]|为|為|是)?[ \t]*["'“「]?([A-Za-z0-9_\-./+=~!@#%^&*]{4,63}[A-Za-z0-9_\-/+=~!@#%^&*])/g, 1, null],
     ['SECRET', 'Authorization / Cookie 头', /^[ \t]*(?:authorization|cookie|x-api-key)[ \t]*:[ \t]*(\S[^\r\n]{7,})/gim, 1, keyValue],
   ];
 
@@ -51,6 +63,9 @@
         const v = m[grp]; if (!v) continue;
         const start = m.index + (grp ? m[0].lastIndexOf(v) : 0), end = start + v.length;
         if (ok && !ok(v)) continue;
+        if (!ok && label.startsWith('「密码 / 密钥')) {
+          if (!(namedValue(v) || (/^\d{6,}$/.test(v) && /[:：=为為是]\s*["'“「]?$/.test(text.slice(m.index, start)) && !UNITS.test(text.slice(end))))) continue;
+        }
         if (/^\[REDACTED|^\{\{[A-Z_]+_[a-z2-7]{8}\}\}$/.test(v)) continue;   // 已经脱敏过的
         hits.push({ kind, label, start, end, value: v });
         if (m[0].length === 0) re.lastIndex++;
