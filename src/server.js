@@ -5,7 +5,8 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const gw = require('./gw');
 const newBackend = require('./backend-new')();
-const memHealth = require('./memhealth');   // 官方最新 OpenClaw（可选后端）
+const memHealth = require('./memhealth');
+const perf = require('./perf');   // 官方最新 OpenClaw（可选后端）
 const C = require('./config');
 const { STATE, SDIR, WORKSPACE, LOGDIR, CLAW_EXE, ASAR, PORT } = C;
 fs.mkdirSync(C.DATA_DIR, { recursive: true });
@@ -83,7 +84,7 @@ const clip = (x, n) => { const t = typeof x === 'string' ? x : JSON.stringify(x)
 function readTranscript(file, limitFirst) {
   const out = [];
   if (!file || !fs.existsSync(file)) return out;
-  let tools = [], byId = {};
+  let tools = [], byId = {}, runAcc = null;
   const flush = ts => { if (tools.length) { out.push({ role: 'assistant', text: '', images: [], files: [], ts, tools }); tools = []; byId = {}; } };
   for (const l of fs.readFileSync(file, 'utf8').split('\n')) {
     if (!l.trim()) continue;
@@ -98,10 +99,12 @@ function readTranscript(file, limitFirst) {
     if (m.role !== 'user' && m.role !== 'assistant') continue;
     if (!limitFirst && m.role === 'assistant' && Array.isArray(m.content))
       for (const c of m.content) if (c.type === 'toolCall') { const t = { id: c.id, name: c.name, args: clip(c.arguments || {}, 1500), ts: e.timestamp }; tools.push(t); byId[c.id] = t; }
-    if (m.role === 'user') flush(e.timestamp);
+    if (m.role === 'user') { flush(e.timestamp); runAcc = null; }
+    if (!limitFirst && m.role === 'assistant' && m.usage) { const u = m.usage, end = Date.parse(e.timestamp) || 0, st = typeof m.timestamp === 'number' ? m.timestamp : end; runAcc = runAcc || { calls: 0, input: 0, cacheRead: 0, output: 0, modelMs: 0, start: st, model: '' }; runAcc.calls++; runAcc.input += (u.input || 0) + (u.cacheWrite || 0); runAcc.cacheRead += u.cacheRead || 0; runAcc.output += u.output || 0; runAcc.modelMs += Math.max(0, end - st); runAcc.end = end; runAcc.model = m.model || runAcc.model; }
     const r = parseEntry(e);
     if (!r.text.trim() && !r.images.length && !r.files.length) continue;
     if (m.role === 'assistant' && tools.length) { r.tools = tools; tools = []; byId = {}; }
+    if (m.role === 'assistant' && runAcc) { r.perf = Object.assign({}, runAcc); runAcc = null; }
     out.push(r);
     if (limitFirst && out.length >= limitFirst) break;
   }
@@ -125,6 +128,7 @@ function ctxCost(key) {
 }
 
 const previewCache = {};
+const perfModelCache = {};
 function listSessions() {
   const idx = loadIndex(), meta = loadMeta();
   return Object.entries(idx).map(([key, v]) => {
@@ -281,6 +285,17 @@ function writeWs(p) {
   d.updatedAt = Date.now();
   const tmp = WSF + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(d, null, 2), 'utf8'); fs.renameSync(tmp, WSF);
   return d;
+}
+// 工作区签名：workspace-context 插件把「路径 + 前两层目录树」放进系统提示，任何一项变了，下一轮前缀就变 → 缓存失效
+const WS_IGN = new Set(['node_modules', '.git', '.svn', '.hg', '__pycache__', '.venv', 'venv', '.next', '.nuxt', 'dist', 'build', 'out', '.cache', '.parcel-cache', 'coverage', '.tox', '.mypy_cache', '.pytest_cache', 'target', '.gradle', '.idea', '.vscode', '.DS_Store', 'Pods', '.dart_tool', '.pub-cache', 'vendor', 'tmp', 'temp', '.turbo', '.output']);
+function wsSig(p) {
+  if (!p) return 'none';
+  const lines = [];
+  const walk = (dir, pre, depth) => { let es; try { es = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    es = es.filter(e => !(e.name.startsWith('.') && e.isDirectory()) && !WS_IGN.has(e.name)).sort((a, b) => (a.isDirectory() ? 0 : 1) - (b.isDirectory() ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 30);
+    for (const e of es) { if (lines.length >= 80) return; lines.push(pre + e.name + (e.isDirectory() ? '/' : '')); if (e.isDirectory() && depth < 2) walk(path.join(dir, e.name), pre + '  ', depth + 1); } };
+  walk(p, '', 1);
+  return p.toLowerCase() + '|' + require('crypto').createHash('sha1').update(lines.join('\n')).digest('hex').slice(0, 12);
 }
 // 每个会话独立的工作区：发送前写入全局 workspace-folder.json（不改动最近列表，避免刷屏）
 function syncWsForSession(key, explicit) {
@@ -573,6 +588,7 @@ const routes = {
     if (!key) key = 'agent:main:chat-' + Date.now();
     if (model) { try { await gw.call('sessions.patch', { key, model }); } catch {} }
     syncWsForSession(key, body.workspace);
+    try { const meta = loadMeta(); meta[key] = meta[key] || {}; meta[key].wsSig = wsSig(readWs().path || null); saveMeta(meta); } catch {}
     // 所有附件都存到 workspace\uploads，路径附在消息末尾（与 Claw 原界面一致）；图片额外作为多模态附件发送
     fs.mkdirSync(UPLOADS, { recursive: true });
     const saved = [], attachments = [];
@@ -618,6 +634,32 @@ const routes = {
     send(res, 200, { ok: true, path: d.path });
   },
   'GET /api/ctxcost': (u, res) => send(res, 200, ctxCost(u.searchParams.get('key')) || { report: null }),
+  // 缓存命中率 + 输出速度 + 下一轮缓存会不会失效（纯本地读 jsonl）
+  'GET /api/perf': (u, res) => {
+    const key = u.searchParams.get('key'), v = key && loadIndex()[key];
+    const ttl = perf.calibrateTtl(SDIR);
+    if (!v) return send(res, 200, { ttl, session: null });
+    const turns = perf.turnsOf(v.sessionFile || path.join(SDIR, v.sessionId + '.jsonl'));
+    const m = loadMeta()[key] || {};
+    // 下一轮前缀会变的原因
+    const reasons = [];
+    for (const f of perf.prefixChanges(v.systemPromptReport)) reasons.push({ kind: 'file', text: f.name + ' 在上次回复后被修改', at: f.at });
+    const sessWs = m.workspace && fs.existsSync(m.workspace) ? m.workspace : null;
+    if (m.wsSig) { const now = wsSig(sessWs); if (now !== m.wsSig) reasons.push({ kind: 'ws', text: (now.split('|')[0] !== m.wsSig.split('|')[0]) ? '工作区已更换' : '工作区前两层文件有增删（目录树在系统提示里）' }); }
+    const last = turns[turns.length - 1] || null;
+    send(res, 200, { ttl, session: perf.summarize(turns), last, reasons,
+      recent: turns.slice(-40).map(t => ({ at: t.at, hit: +t.hit.toFixed(3), cold: t.cold, in: t.input, cr: t.cacheRead, out: t.output, dur: t.dur, model: t.model, gap: t.gapMin == null ? null : +t.gapMin.toFixed(2) })) });
+  },
+  // 近 N 天各模型：命中率 / 输出速度（缓存 60 秒）
+  'GET /api/perf/models': (u, res) => {
+    const days = Math.min(90, +(u.searchParams.get('days') || 7)), since = Date.now() - days * 864e5;
+    const ck = 'pm' + days; if (perfModelCache[ck] && Date.now() - perfModelCache[ck].t < 60e3) return send(res, 200, perfModelCache[ck].v);
+    const by = {};
+    for (const f of fs.readdirSync(SDIR).filter(f => f.endsWith('.jsonl'))) { const fp = path.join(SDIR, f); try { if (fs.statSync(fp).mtimeMs < since) continue; } catch { continue; }
+      for (const t of perf.turnsOf(fp, since)) (by[t.model || '?'] = by[t.model || '?'] || []).push(t); }
+    const v = { days, models: Object.entries(by).map(([model, ts]) => Object.assign({ model }, perf.summarize(ts))).sort((a, b) => b.calls - a.calls) };
+    perfModelCache[ck] = { t: Date.now(), v }; send(res, 200, v);
+  },
   'GET /api/backends': async (u, res) => { let oc = null; try { const h = await gw.connect(); oc = h.server && h.server.version; } catch {} send(res, 200, { genspark: { openclaw: oc, gsk: gskVersions().bundled }, new: newBackend.versions() }); },
   'GET /api/usage': (u, res) => send(res, 200, getUsage(Math.min(90, +u.searchParams.get('days') || 30))),
   'GET /api/selftest': async (u, res) => {

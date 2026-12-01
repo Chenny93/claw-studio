@@ -96,7 +96,7 @@ module.exports = (ctx) => async function selftest(deep) {
   await T('Studio', '前端接口冒烟（账户信息/模型/技能/定时任务等）', async () => {
     const http = require('http');
     const EPS = ['/api/ping', '/api/info', '/api/sessions', '/api/models', '/api/skills', '/api/cron', '/api/subagents', '/api/approvals', '/api/bg',
-      '/api/backends', '/api/usage?days=7', '/api/workspace', '/api/memory/list', '/api/memory/health', '/api/claw-update/status', '/api/logs'];
+      '/api/backends', '/api/usage?days=7', '/api/workspace', '/api/memory/list', '/api/memory/health', '/api/claw-update/status', '/api/logs', '/api/perf', '/api/perf/models?days=7'];
     const get = p => new Promise(res => { const rq = http.get({ host: '127.0.0.1', port: PORT || 28900, path: p, timeout: 30000 }, r => { const ch = []; r.on('data', d => ch.push(d)); r.on('end', () => res({ code: r.statusCode, body: Buffer.concat(ch).toString('utf8') })); });
       rq.on('timeout', () => { rq.destroy(); res({ code: 0, body: '超时' }); }); rq.on('error', e => res({ code: 0, body: e.message })); });
     const bad = [];

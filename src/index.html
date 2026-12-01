@@ -113,8 +113,14 @@ body.be-new #info{border-color:#10b981;box-shadow:0 0 0 1px #10b98155}
 .tg .ti pre{margin:4px 0 6px;max-height:280px;overflow:auto;font:11.5px/1.45 Consolas,monospace;background:var(--bd2);border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-all;color:var(--fg2)}
 .tg .ti .lb{font-size:10.5px;color:var(--mut);margin-top:4px}
 #rawbtn.on{border-color:var(--acc);color:var(--acc)}
-#cachet{font:600 11px Consolas,monospace;color:var(--mut);padding:0 6px;white-space:nowrap;cursor:help}
-#cachet.warm{color:#10b981}#cachet.soon{color:#f59e0b}#cachet.cold{color:var(--bad)}
+#cachet{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--mut);padding:0 6px;white-space:nowrap;cursor:help}
+.pf{display:inline-flex;gap:10px;margin-top:6px;font-size:11.5px;line-height:1.6;font-variant-numeric:tabular-nums;color:var(--fg2);opacity:.8;cursor:help;flex-wrap:wrap}.m:hover .pf{opacity:1}.pf .c{color:var(--bad);font-weight:600}.pf .g{color:#15803d}[data-theme=dark] .pf .g{color:#34d399}
+.pfx{margin-top:12px;padding-top:12px;border-top:1px solid var(--bd2);font-size:12px}
+.pfx .spark{display:flex;align-items:flex-end;gap:2px;height:30px;margin:6px 0 2px}.pfx .spark i{flex:1;min-width:3px;border-radius:2px 2px 0 0;background:#10b981}.pfx .spark i.c{background:var(--bad)}
+.pfx details{margin-top:8px}.pfx details summary{cursor:pointer;color:var(--fg2)}.pfx table{width:100%;border-collapse:collapse;margin-top:6px;font-variant-numeric:tabular-nums}.pfx td,.pfx th{padding:2px 4px;text-align:right;font-weight:400;color:var(--fg2)}.pfx th{color:var(--fg2);font-size:11px;border-bottom:1px solid var(--bd2)}.pfx td:first-child,.pfx th:first-child{text-align:left}
+.pfx .warn{margin-top:8px;padding:7px 9px;border-radius:9px;background:rgba(245,158,11,.12);color:var(--fg2);line-height:1.45}
+#cachet.brk{color:#f59e0b}
+#cachet.warm{color:#15803d}[data-theme=dark] #cachet.warm{color:#34d399}#cachet.soon{color:#f59e0b}#cachet.cold{color:var(--bad)}
 #cachewarn{position:fixed;inset:0;background:rgba(10,10,14,.45);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:70}
 #cachewarn .cw{background:var(--elev);border-radius:16px;padding:20px 22px;width:460px;max-width:calc(100vw - 32px);box-shadow:0 0 0 1px var(--bd),0 20px 50px rgba(0,0,0,.3);animation:in .15s}
 #cachewarn h4{font-size:15px;margin:0 0 10px;display:flex;gap:8px;align-items:center}
@@ -910,10 +916,37 @@ async function open(key){
   $('#msgs').innerHTML='';
   if(!t.length){$('#msgs').innerHTML='<div class="empty hint" style="text-align:center;margin-top:20vh">这个会话还没有消息</div>';return;}
   $('#msgs').style.scrollBehavior='auto';
-  for(const m of t)bubble(m.role,m.text,m.ts,m.images,q,m.files,m.tools);
+  for(const m of t){const d=bubble(m.role,m.text,m.ts,m.images,q,m.files,m.tools);if(m.perf&&m.role==='assistant')perfChip(d,m.perf,key);}
   $('#msgs').scrollTop=1e9;$('#msgs').style.scrollBehavior='';
 }
 
+// ---------- 每条回复测速（借鉴 DeepSeek 公开的两个指标：首 Token 延迟 + 单路输出速度）----------
+// 首响应 = 点发送 → Claw 第一次有动静（开始调用工具或出字），只有在 Claw Studio 里实时看到的回复才有；存在 localStorage
+const TTFT_KEY='cs.ttft';
+const ttftGet=(k,end)=>{try{return (JSON.parse(localStorage.getItem(TTFT_KEY)||'{}'))[k+'|'+Math.round(end/1000)]||null;}catch{return null;}};
+const ttftPut=(k,end,ms)=>{try{const o=JSON.parse(localStorage.getItem(TTFT_KEY)||'{}');o[k+'|'+Math.round(end/1000)]=ms;const ks=Object.keys(o);if(ks.length>800)for(const x of ks.slice(0,ks.length-800))delete o[x];localStorage.setItem(TTFT_KEY,JSON.stringify(o));}catch{}};
+const fsec=ms=>ms<10e3?(ms/1000).toFixed(1)+'s':ms<60e3?Math.round(ms/1000)+'s':Math.floor(ms/60e3)+'m'+String(Math.round(ms%60e3/1000)).padStart(2,'0')+'s';
+function perfChip(d,p,key){
+  if(!d||!p||!p.calls)return;const old=d.querySelector('.pf');if(old)old.remove();
+  const all=p.input+p.cacheRead,hit=all?p.cacheRead/all:0,tps=p.modelMs>300&&p.output>=20?p.output/(p.modelMs/1000):null,wall=(p.end||0)-(p.start||0);
+  const tt=p.ttft||ttftGet(key,p.end);
+  const el=document.createElement('div');el.className='pf';
+  el.innerHTML=(tt?'<span>⚡ 首响应 '+fsec(tt)+'</span>':'')+(tps?'<span>🚀 '+Math.round(tps)+' tok/s</span>':'')+'<span class="'+(hit<.5&&all>5000?'c':hit>=.9?'g':'')+'">♻ 缓存 '+Math.round(hit*100)+'%</span><span>⏱ 用时 '+fsec(wall)+'</span>'+(p.calls>1?'<span>· '+p.calls+' 次调用</span>':'');
+  el.title='这条回复的统计（本地计算）\n'+(tt?'首响应：点发送到 Claw 第一次有动静 '+fsec(tt)+'\n':'')+'模型调用 '+p.calls+' 次 · '+(p.model||'')+
+    '\n输入 '+all.toLocaleString()+' tokens，其中缓存命中 '+p.cacheRead.toLocaleString()+'（'+Math.round(hit*100)+'%），按全价算 '+p.input.toLocaleString()+
+    '\n输出 '+p.output.toLocaleString()+' tokens'+(tps?'，平均 '+tps.toFixed(0)+' tok/s（输出 ÷ 模型调用总耗时，含每次调用的等待，偏保守）':'')+
+    '\n总耗时 '+fsec(wall)+'（含工具执行）';
+  const ops=d.querySelector('.ops');d.querySelector('.bd').insertBefore(el,ops||null);
+}
+let liveT=null;   // {key, sendT, ttft}
+async function chipLive(el,lt){
+  if(!el||!lt)return;await new Promise(r=>setTimeout(r,700));
+  const pd=await loadPerf(lt.key,true);if(!pd||!pd.recent)return;
+  const ts=pd.recent.filter(t=>t.at>=lt.sendT-1500);if(!ts.length)return;
+  const p={calls:ts.length,input:0,cacheRead:0,output:0,modelMs:0,start:lt.sendT,end:ts[ts.length-1].at,model:ts[ts.length-1].model,ttft:lt.ttft};
+  for(const t of ts){p.input+=t.in;p.cacheRead+=t.cr;p.output+=t.out;p.modelMs+=t.dur;}
+  if(lt.ttft)ttftPut(lt.key,p.end,lt.ttft);perfChip(el,p,lt.key);
+}
 // ---------- 流式 ----------
 const ICON_SEND='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
 const ICON_STOP='<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>';
@@ -926,6 +959,7 @@ function subscribe(key){
   es.onmessage=e=>{
     const o=JSON.parse(e.data),p=o.payload;
     if(p&&p.runId&&deadRuns.has(p.runId))return;
+    if(liveT&&!liveT.ttft&&(o.event==='agent'||o.event==='chat'))liveT.ttft=Date.now()-liveT.sendT;
     if(o.event==='agent'&&p.stream==='tool'&&p.data){$('#st').textContent='🔧 正在使用 '+(p.data.name||'工具')+'…';return;}
     if(o.event!=='chat')return;
     const txt=((p.message&&p.message.content)||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
@@ -935,6 +969,7 @@ function subscribe(key){
       if(txt){if(!liveEl)liveEl=bubble('assistant','');liveEl._raw=txt;liveEl.querySelector('.tx').innerHTML=md(txt);}
       else if(liveEl&&liveEl.querySelector('.typing'))liveEl.remove();
       if(p.state!=='final')bubble('assistant',p.state==='aborted'?'*（已停止）*':'⚠️ 出错：'+(p.errorMessage||''));
+      if(p.state==='final'&&liveT&&liveT.key===selKey)chipLive(liveEl,liveT);liveT=null;
       liveEl=null;setBusy(null);load().then(showHdr);loadCacheInfo(selKey);nearBottom(true);if(queue.length)setTimeout(dequeue,800);
     }
   };
@@ -950,6 +985,7 @@ function setModelSel(v){
 $('#model').onchange=async()=>{
   const v=$('#model').value,n=$('#model').selectedOptions[0].textContent;
   if(newMode||!selKey){toast('新对话将使用 '+n);return;}
+  const ce=await switchCostCheck('切换到 '+n);if(!ce){const s0=all.find(x=>x.key===selKey);setModelSel(s0&&s0.model||defModel);return;}
   try{await api('/api/model',{key:selKey,model:v});toast('✓ 已切换到 '+n);load();}
   catch(e){toast('⚠️ 切换失败：'+e.message);}
 };
@@ -999,6 +1035,7 @@ function renderWsPop(){
   $('#wsrec').innerHTML=rec.length?'<div class="mg" style="padding:8px 14px 2px">最近使用</div>'+rec.map(r=>'<div class="wr '+(r.exists?'':'miss')+'" data-p="'+esc(r.path)+'" title="'+esc(r.path)+'"><span>📂</span><div class="wp"><b>'+esc(base(r.path))+'</b><span>'+esc(r.path)+'</span></div><span class="hint">'+(r.exists?rel(r.lastUsed):'已不存在')+'</span></div>').join(''):'';
 }
 async function setWs(body){
+  if(!(newMode||!selKey)&&(body.pick||body.path!==undefined)){const ok=await switchCostCheck(body.pick?'更换工作区':body.path?'切换到工作区 '+base(body.path):'清除工作区');if(!ok)return;}
   if(newMode||!selKey){if(body.pick||body.path!==undefined){try{const r=await api('/api/workspace',body);if(r.cancelled){toast('已取消');return;}pendingWs=r.path||null;await loadWs();renderWsPop();toast(r.path?'✓ 新对话将使用 '+base(r.path):'已清除工作区');if(r.path)closePops();}catch(e){toast('失败：'+e.message);}return;}}
   body.key=selKey;
   try{const r=await api('/api/workspace',body);if(r.cancelled){toast('已取消');return;}await loadWs();renderWsPop();toast(r.path?'✓ 工作区：'+base(r.path):'已清除工作区');if(r.path)closePops();}
@@ -1088,12 +1125,14 @@ $('#cub').onclick=()=>{cuMode=!cuMode;$('#cub').classList.toggle('on',cuMode);$(
 
 // ---------- 发送 ----------
 // ---------- 缓存过期提醒（本地计算，不调用模型）----------
-const CACHE_TTL=60*60e3;                       // 缓存按 1 小时估算（用户设定）
+let CACHE_TTL=5*60e3;                          // 缓存寿命：启动后用 /api/perf 的实测值替换（历史数据：5 分钟内命中 99%，之后约 2%）
+let perfInfo={key:null,d:null,t:0};
+async function loadPerf(key,force){if(!key)return null;if(!force&&perfInfo.key===key&&Date.now()-perfInfo.t<15e3)return perfInfo.d;try{const d=await api('/api/perf?key='+encodeURIComponent(key));perfInfo={key,d,t:Date.now()};if(d.ttl&&d.ttl.minutes)CACHE_TTL=d.ttl.minutes*60e3;}catch{perfInfo={key,d:null,t:Date.now()};}renderCacheT();return perfInfo.d;}
 const CR_PER_USD=787, CR_LO=611, CR_HI=1219;   // 用户历史数据：每 1 美元官方费用约扣的 Genspark 积分
 const PRICE={'opus-5-5':[4,.2],'opus-5':[5,.5],'opus-4':[5,.5],'fable-5-1':[10,.25],'fable-5-2':[8,.2],'fable-5':[10,1],'sonnet-5-5':[2,.1],'sonnet-5':[2,.2],'sonnet-4':[3,.3],'haiku-5-5':[.1,.01],'haiku-4':[1,.1]};
 function priceOf(m){m=String(m||'');for(const k of Object.keys(PRICE).sort((a,b)=>b.length-a.length))if(m.includes(k))return PRICE[k];return [4,.2];}
 let cacheInfo={key:null,last:null,t:0};
-async function loadCacheInfo(key){if(!key)return null;try{const r=await api('/api/ctxcost?key='+encodeURIComponent(key));cacheInfo={key,last:r.last||null,t:Date.now()};}catch{cacheInfo={key,last:null,t:Date.now()};}renderCacheT();return cacheInfo.last;}
+async function loadCacheInfo(key){if(!key)return null;loadPerf(key);try{const r=await api('/api/ctxcost?key='+encodeURIComponent(key));cacheInfo={key,last:r.last||null,t:Date.now()};}catch{cacheInfo={key,last:null,t:Date.now()};}renderCacheT();return cacheInfo.last;}
 function cacheEstimate(){
   const L=cacheInfo.key===selKey&&cacheInfo.last;if(!L||!L.at)return null;
   const ctx=(L.input||0)+(L.cacheRead||0)+(L.cacheWrite||0);const idle=Date.now()-L.at;
@@ -1103,22 +1142,34 @@ function cacheEstimate(){
 }
 const fdur=ms=>{const m=Math.floor(ms/60e3);return m<60?m+' 分钟':Math.floor(m/60)+' 小时 '+(m%60)+' 分';};
 function renderCacheT(){const el=$('#cachet');if(!el)return;const e=cacheEstimate();if(!e||!selKey||newMode){el.textContent='';el.title='';el.className='';return;}
-  const left=CACHE_TTL-e.idle;
-  if(left>0){const m=Math.floor(left/60e3),sec=Math.floor(left%60e3/1000);el.textContent='⏱ '+m+':'+String(sec).padStart(2,'0');el.className=left<10*60e3?'soon':'warm';el.title='缓存预计还剩 '+m+' 分钟（按 1 小时估算）。现在发送读取上下文约 '+e.warmCr.toLocaleString()+' 积分。';}
+  const left=CACHE_TTL-e.idle;const rs=(perfInfo.key===selKey&&perfInfo.d&&perfInfo.d.reasons)||[];const tl=Math.round(CACHE_TTL/60e3);
+  if(left>0&&rs.length){el.textContent='⚠ 缓存将失效';el.className='brk';el.title='下一条消息大部分缓存读不到：\n· '+rs.map(r=>r.text).join('\n· ')+'\n预计多花约 '+e.cr.toLocaleString()+' 积分。';return;}
+  if(left>0){const m=Math.floor(left/60e3),sec=Math.floor(left%60e3/1000);el.textContent='缓存 '+m+':'+String(sec).padStart(2,'0');el.className=left<60e3?'soon':'warm';el.title='缓存预计还剩 '+m+' 分 '+sec+' 秒（按你的历史数据实测，寿命约 '+tl+' 分钟）。现在发送读取上下文约 '+e.warmCr.toLocaleString()+' 积分。';}
   else{el.textContent='❄ 缓存过期';el.className='cold';el.title='距上次回复 '+fdur(e.idle)+'。下一条消息会按全价重建约 '+e.ctx.toLocaleString()+' tokens，预计多花约 '+e.cr.toLocaleString()+' 积分。';}}
 setInterval(renderCacheT,1000);
-function cacheConfirm(e){return new Promise(res=>{
+// 切换模型 / 工作区会改变下一轮的上下文前缀 → 缓存失效。缓存还热、而且代价不小时先确认
+async function switchCostCheck(what){
+  if(cacheInfo.key!==selKey||Date.now()-cacheInfo.t>60e3)await loadCacheInfo(selKey);
+  const e=cacheEstimate();if(!e||e.expired||e.cr<50)return true;
+  const c=await cacheConfirm(e,{title:'🔄 '+esc(what)+' 会让当前缓存失效',reasons:[{text:'模型或工作区（系统提示里的目录树）变了，下一条消息要按全价重新计算整段上下文'}],
+    buttons:'<button data-c="cancel" class="p">先不切换<small>保持现状，缓存继续有效（Esc）</small></button><button data-c="send">仍然'+esc(what)+'<small>接受下一条消息的额外花费</small></button>'});
+  return c==='send';
+}
+function cacheConfirm(e,opt){opt=opt||{};return new Promise(res=>{
   const w=$('#cachewarn');const usd='$'+e.extra.toFixed(2);
-  w.innerHTML='<div class="cw"><h4>⏰ 距离上次回复已过 '+fdur(e.idle)+'，缓存已过期</h4>'+
-    '<div class="row"><span>这次会按全价重新计算的上下文</span><b>约 '+e.ctx.toLocaleString()+' tokens</b></div>'+
+  const title=opt.title||(e.expired?'⏰ 距离上次回复已过 '+fdur(e.idle)+'，缓存已过期':'⚠ 上下文前缀已变化，下一条消息读不到大部分缓存');
+  const why=(opt.reasons||[]).length?'<div class="note" style="color:var(--fg2)">原因：'+opt.reasons.map(r=>esc(r.text)).join('；')+'</div>':'';
+  const btns=opt.buttons||null;
+  w.innerHTML='<div class="cw"><h4>'+title+'</h4>'+why+
+    '<div class="row"><span>按全价重新计算的上下文<small style="color:var(--mut)">（上次实际调用）</small></span><b>约 '+e.ctx.toLocaleString()+' tokens</b></div>'+
     '<div class="big">预计多花 ≈ '+e.cr.toLocaleString()+' 积分</div>'+
     '<div class="row"><span>按官方价折算</span><b>约 '+usd+'（范围 '+e.crLo.toLocaleString()+'–'+e.crHi.toLocaleString()+' 积分）</b></div>'+
     '<div class="row"><span>缓存有效时只需</span><b>约 '+e.warmCr.toLocaleString()+' 积分</b></div>'+
-    '<div class="note">本地估算，未调用模型。积分按你的历史数据（每 1 美元 ≈ 787 积分）换算，实际以 Genspark 扣费为准。</div>'+
-    '<div class="bt"><button data-c="send">继续发送<small>接受这次额外花费</small></button>'+
+    '<div class="note">本地估算，未调用模型。缓存寿命按你的历史数据实测约 '+Math.round(CACHE_TTL/60e3)+' 分钟；积分按每 1 美元 ≈ 787 积分换算，实际以 Genspark 扣费为准。</div>'+
+    '<div class="bt">'+(btns||'<button data-c="send">继续发送<small>接受这次额外花费</small></button>'+
     '<button data-c="compact" class="p">先压缩再发<small>先发 /compact，把旧对话压成摘要</small></button>'+
     '<button data-c="new">开新对话发送<small>从 0 开始，长期记忆仍在</small></button>'+
-    '<button data-c="cancel">取消</button></div></div>';
+    '<button data-c="cancel">取消</button>')+'</div></div>';
   w.style.display='flex';
   const kd=ev=>{if(ev.key==='Escape')done('cancel');};
   const done=v=>{w.style.display='none';w.onclick=null;document.removeEventListener('keydown',kd);res(v);};
@@ -1174,9 +1225,9 @@ async function sendMsg(){
   secSkipOnce=false;
   if(!skipCacheCheck&&!runId&&!editing&&selKey&&!newMode&&$('#inp').value.trim()&&!$('#inp').value.trim().startsWith('/')){
     if(cacheInfo.key!==selKey||Date.now()-cacheInfo.t>60e3)await loadCacheInfo(selKey);
-    const e=cacheEstimate();
-    if(e&&e.expired&&e.cr>=50){
-      const c=await cacheConfirm(e);
+    const e=cacheEstimate();const pd=await loadPerf(selKey,true);const rs=(pd&&pd.reasons)||[];
+    if(e&&(e.expired||rs.length)&&e.cr>=50){
+      const c=await cacheConfirm(e,{reasons:e.expired?[]:rs});
       if(c==='cancel')return;
       if(c==='new'){const t=$('#inp').value;$('#newbtn').click();await new Promise(r=>setTimeout(r,150));$('#inp').value=t;autosize();syncSend();}
       if(c==='compact'){const t=$('#inp').value;$('#inp').value='/compact 保留所有文件路径、已做的决定和待办，其余可以简略';skipCacheCheck=true;try{await sendMsg();}finally{skipCacheCheck=false;}queue.push({text:t,files:files.slice(),quote});files=[];renderAtt();renderQueue();toast('已先发送 /compact，你的消息会在压缩完成后自动发送');return;}
@@ -1216,6 +1267,7 @@ async function sendMsg(){
   try{
     const fl=[];for(const f of sending)fl.push({name:f.name,mime:f.mime,b64:await toB64(f.file)});
     const sb={key,message:text,files:fl,model:model&&model!==defModel?model:undefined};if(pendingWs!==undefined&&!cacheInfo.key){sb.workspace=pendingWs||'';}pendingWs=undefined;
+    liveT={key,sendT:Date.now(),ttft:null};
     const r=await api('/api/send',sb);
     setBusy(r.runId);setTimeout(load,1500);cacheInfo.t=0;
   }catch(e){if(liveEl)liveEl.remove();liveEl=null;bubble('assistant','⚠️ 发送失败：'+e.message);setBusy(null);}
@@ -1541,6 +1593,7 @@ function renderCtxPop(){
     '<div class="crow"><span>剩余</span><b>'+left.toLocaleString()+'</b></div>'+
     (c.compactions?'<div class="crow"><span>已自动压缩</span><b>'+c.compactions+' 次</b></div>':'')+
     '<div class="crow"><span style="font-size:11px">数值为最近一次回复时的占用；每发一条消息，整段上下文都会重新计入用量</span></div>'+
+    perfHtml()+
     costHtml()+
     '<div class="ctips"><b style="font-size:12px">释放上下文</b>'+
       '<div class="ct" data-cmd="/compact"><code>/compact</code><span>把较早的对话压缩成摘要，保留要点和当前进度，继续在本会话工作</span></div>'+
@@ -1550,7 +1603,27 @@ function renderCtxPop(){
     '</div>';
 }
 let ccData=null,ccKey=null;
-async function loadCost(){const k=selKey;if(!k){ccData=null;return;}try{ccData=await api('/api/ctxcost?key='+encodeURIComponent(k));ccKey=k;}catch{ccData=null;}if($('#ctxpop').classList.contains('open'))renderCtxPop();}
+let pmData=null,pmT=0;
+async function loadPm(){if(pmData&&Date.now()-pmT<60e3)return;try{pmData=await api('/api/perf/models?days=7');pmT=Date.now();}catch{}if($('#ctxpop').classList.contains('open'))renderCtxPop();}
+async function loadCost(){loadPerf(selKey,true).then(()=>{if($('#ctxpop').classList.contains('open'))renderCtxPop();});loadPm();const k=selKey;if(!k){ccData=null;return;}try{ccData=await api('/api/ctxcost?key='+encodeURIComponent(k));ccKey=k;}catch{ccData=null;}if($('#ctxpop').classList.contains('open'))renderCtxPop();}
+function perfHtml(){
+  if(!selKey)return '';const d=perfInfo.key===selKey&&perfInfo.d;if(!d||!d.session)return '<div class="pfx hint">缓存与速度加载中…</div>';
+  const s=d.session,pct=x=>x==null?'—':Math.round(x*100)+'%',t=d.ttl||{};
+  const spark=(d.recent||[]).map(r=>'<i class="'+(r.cold?'c':'')+'" style="height:'+Math.max(8,r.hit*100)+'%" title="'+fmt(r.at)+'\n命中 '+Math.round(r.hit*100)+'% · 输入 '+fmtN(r.in+r.cr)+' · 输出 '+fmtN(r.out)+(r.gap!=null?' · 距上次 '+(r.gap<1?Math.round(r.gap*60)+' 秒':r.gap.toFixed(1)+' 分'):'')+'"></i>').join('');
+  const extraCr=s.coldTokens?Math.round(s.coldTokens*(priceOf((all.find(x=>x.key===selKey)||{}).model)[0]-priceOf((all.find(x=>x.key===selKey)||{}).model)[1])/1e6*CR_PER_USD):0;
+  const pm=pmData&&pmData.models&&pmData.models.filter(m=>m.calls>=3).slice(0,6);
+  return '<div class="pfx"><b>♻ 缓存与速度</b> <span class="hint">（本会话 '+s.calls+' 次模型调用）</span>'+
+    '<div class="crow" style="margin-top:6px"><span>缓存命中率</span><b>'+pct(s.hitRate)+'</b></div>'+
+    '<div class="crow"><span>输入：全价 / 命中缓存</span><b>'+fmtN(s.input+s.cacheWrite)+' / '+fmtN(s.cacheRead)+'</b></div>'+
+    '<div class="crow"><span>平均输出速度（本会话）</span><b>'+(s.tps?Math.round(s.tps)+' tok/s':'—')+'</b></div>'+
+    '<div class="crow"><span>缓存失效（红色柱）</span><b>'+s.coldCalls+' 次'+(extraCr?' · 约多花 '+extraCr.toLocaleString()+' 积分':'')+'</b></div>'+
+    (spark?'<div class="spark" title="最近 40 次调用的命中率（红色 = 缓存失效）">'+spark+'</div><div class="hint" style="font-size:11px">最近 '+(d.recent||[]).length+' 次调用的命中率（柱高）</div>':'')+
+    '<div class="crow" style="margin-top:4px"><span>缓存寿命（按你的数据实测）</span><b>约 '+(t.minutes||5)+' 分钟</b></div>'+
+    (t.before&&t.before.n?'<div class="hint" style="font-size:11px">间隔 &lt; '+t.minutes+' 分钟命中 '+pct(t.before.rate)+'（'+t.before.n+' 次），超过后 '+pct(t.after.rate)+'（'+t.after.n+' 次）。想省钱就在 '+t.minutes+' 分钟内接着聊，或者长时间离开前先 /compact。</div>':'')+
+    ((d.reasons||[]).length?'<div class="warn">⚠ 下一条消息会读不到大部分缓存：'+d.reasons.map(r=>esc(r.text)).join('；')+'</div>':'')+
+    (pm&&pm.length?'<details><summary>各模型对比（近 7 天，所有会话）</summary><table><tr><th>模型</th><th>调用</th><th>命中</th><th>tok/s</th></tr>'+pm.map(m=>'<tr><td>'+esc(m.model.replace(/^claude-/,''))+'</td><td>'+m.calls+'</td><td>'+pct(m.hitRate)+'</td><td>'+(m.tps?Math.round(m.tps):'—')+'</td></tr>').join('')+'</table><div class="hint" style="font-size:11px">tok/s = 输出 ÷ 模型调用耗时（含首字等待，偏保守）；只算 Claw 本地记录的调用</div></details>':'')+
+    '</div>';
+}
 function costHtml(){
   if(!selKey)return '';if(ccKey!==selKey||!ccData)return '<div class="cc hint">每轮起始成本加载中…</div>';const r=ccData.report;if(!r)return '<div class="cc hint">这个会话还没有起始成本记录</div>';
   const tk=c=>Math.round(c/3.6);const T=r.total||1;const parts=[['注入文件',r.fileChars,'#6366f1'],['技能列表',r.skillChars,'#10b981'],['工具定义',r.toolChars,'#f59e0b'],['其他系统提示',r.otherChars,'#94a3b8']];
