@@ -6,3 +6,5 @@ selftest_last.json
 uploads/
 .DS_Store
 Thumbs.db
+
+*.bak.*

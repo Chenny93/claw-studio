@@ -81,7 +81,27 @@ function parseEntry(e) {
 }
 // 工具调用：assistant.toolCall + toolResult 按顺序归到下一条 Claw 文字回复上（截断，避免前端过大）
 const clip = (x, n) => { const t = typeof x === 'string' ? x : JSON.stringify(x); return t.length > n ? t.slice(0, n) + '\n…（共 ' + t.length.toLocaleString() + ' 字符，已截断）' : t; };
+// 共享解析 LRU（借鉴 MFlashKV 全局缓存池）：key=文件+大小+mtime，文件一变自动失效
+const TX_CACHE = new Map(), TX_MAX = 48, txStats = { hit: 0, miss: 0, warmed: 0, warmMs: 0 };
 function readTranscript(file, limitFirst) {
+  if (limitFirst) return readTranscriptRaw(file, limitFirst); // 列表预览已有 previewCache，不占 LRU
+  let st; try { st = fs.statSync(file); } catch { return []; }
+  const ck = file + '|' + st.size + '|' + st.mtimeMs + '|' + (limitFirst || 0);
+  if (TX_CACHE.has(ck)) { const v = TX_CACHE.get(ck); TX_CACHE.delete(ck); TX_CACHE.set(ck, v); txStats.hit++; return v; }
+  txStats.miss++;
+  const v = readTranscriptRaw(file, limitFirst);
+  for (const k of TX_CACHE.keys()) if (k.startsWith(file + '|') && k.endsWith('|' + (limitFirst || 0))) TX_CACHE.delete(k);
+  TX_CACHE.set(ck, v); while (TX_CACHE.size > TX_MAX) TX_CACHE.delete(TX_CACHE.keys().next().value);
+  return v;
+}
+// 启动预热（借鉴 MFlashKV prefill 尾部预热）：后台逐个解析最近 N 个会话，不阻塞请求
+function warmTranscripts(n) {
+  let list; try { const idx = loadIndex(); list = Object.values(idx).filter(v => v && v.sessionId).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, n); } catch { return; }
+  const t0 = Date.now(); let i = 0;
+  const step = () => { if (i >= list.length) { txStats.warmMs = Date.now() - t0; return; } const v = list[i++]; try { readTranscript(v.sessionFile || path.join(SDIR, v.sessionId + '.jsonl')); txStats.warmed++; } catch {} setTimeout(step, 30); };
+  setTimeout(step, 1500);
+}
+function readTranscriptRaw(file, limitFirst) {
   const out = [];
   if (!file || !fs.existsSync(file)) return out;
   let tools = [], byId = {}, runAcc = null;
@@ -514,6 +534,7 @@ const routes = {
   'GET /api/ping': (u, res) => send(res, 200, { ok: true, build: frontHash(), pid: process.pid, node: process.version, electron: !!process.versions.electron, up: process.uptime() }),
   'GET /': (u, res) => send(res, 200, fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('<head>', '<head><meta name="cs-build" content="' + frontHash() + '">'), 'text/html; charset=utf-8'),
   'GET /api/sessions': (u, res) => send(res, 200, listSessions()),
+  'GET /api/txcache': (u, res) => send(res, 200, Object.assign({ size: TX_CACHE.size, max: TX_MAX }, txStats)),
   'GET /api/transcript': (u, res) => {
     const v = loadIndex()[u.searchParams.get('key')];
     send(res, 200, v ? readTranscript(v.sessionFile || path.join(SDIR, v.sessionId + '.jsonl')) : []);
@@ -826,4 +847,4 @@ http.createServer(async (req, res) => {
   if (!h) return send(res, 404, { error: 'not found' });
   try { await h(u, res, req); }
   catch (e) { if (!res.headersSent) send(res, 502, { error: e.message }); }
-}).listen(PORT, '127.0.0.1', () => console.log('Claw 会话管理器: http://127.0.0.1:' + PORT));
+}).listen(PORT, '127.0.0.1', () => warmTranscripts(8) || console.log('Claw 会话管理器: http://127.0.0.1:' + PORT));

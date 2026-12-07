@@ -753,6 +753,7 @@ $('#list').onclick=e=>{
   if(a==='pin'){setMeta(key,{pinned:!s.pinned});toast(s.pinned?'已取消置顶':'已置顶');return;}
   open(key);
 };
+{let pfT=null,pfK=null;$('#list').addEventListener('mouseover',e=>{const it=e.target.closest('.it');const k=it&&it.dataset.k;if(k===pfK)return;pfK=k;clearTimeout(pfT);if(k)pfT=setTimeout(()=>prefetchTx(k),180);});$('#list').addEventListener('mouseleave',()=>{clearTimeout(pfT);pfK=null;});}
 $('#list').ondblclick=e=>{const it=e.target.closest('.it');if(it)it.querySelector('[data-a=ren]').click();};
 
 $('#filters').onclick=e=>{const b=e.target.closest('button');if(!b)return;filter=b.dataset.f;document.querySelectorAll('#filters button').forEach(x=>x.classList.toggle('on',x===b));render();};
@@ -905,12 +906,16 @@ document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='o'){e.preventDefault();setRawView(!rawView);}
 });
 
+// 两段式预取（借鉴 MFlashKV submit/finish）：悬停 180ms 先发请求，点开时直接用；15 秒过期，用一次即丢
+const PF=new Map();
+function prefetchTx(key){if(!key||key===selKey)return;const ck=BACKEND+'|'+key,o=PF.get(ck);if(o&&Date.now()-o.t<15000)return;const p=api('/api/transcript?key='+encodeURIComponent(key));p.catch(()=>{});PF.set(ck,{t:Date.now(),p});if(PF.size>12)PF.delete(PF.keys().next().value);}
+function takeTx(key){const ck=BACKEND+'|'+key,o=PF.get(ck);PF.delete(ck);if(o&&Date.now()-o.t<15000){window.__pfHit=(window.__pfHit||0)+1;return o.p.catch(()=>api('/api/transcript?key='+encodeURIComponent(key)));}return api('/api/transcript?key='+encodeURIComponent(key));}
 async function open(key){
   setTimeout(loadSubs,300);
   if(queue.length){queue.length=0;renderQueue();}quote=null;editing=null;if(typeof renderQ==='function')renderQ();$('#main').classList.remove('home');newMode=false;setBusy(null);liveEl=null;
   selKey=key;render();loadCacheInfo(key);loadWs();const se=$('#list .it.sel');if(se)se.scrollIntoView({block:'nearest'});showHdr();$('#comp').style.display='block';subscribe(key);
   $('#msgs').innerHTML='<div class="empty hint" style="text-align:center;margin-top:20vh">加载中…</div>';
-  const t=await api('/api/transcript?key='+encodeURIComponent(key));
+  const t=await takeTx(key);
   if(selKey!==key)return;
   const q=$('#q').value.trim();
   $('#msgs').innerHTML='';
