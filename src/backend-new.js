@@ -10,7 +10,8 @@ module.exports = function createNewBackend({ runtimeDir = process.env.CS_RUNTIME
     if (!gwP) gwP = import(pathToFileURL(CONNECTOR).href).then(m => m.createNewGateway({ port }));
     return gwP;
   }
-  async function call(method, params, timeoutMs) { const g = await gw(); return g.call(method, params, timeoutMs); }
+  // 默认 15s 超时：网关卡顿时请求不能一直挂着，否则占满浏览器 6 个连接槽，/api/ping 排不上队 → 误报断线
+  async function call(method, params, timeoutMs) { const g = await gw(); return g.call(method, params, timeoutMs || 15000); }
 
   // ---- 版本信息 ----
   function versions() {
@@ -38,14 +39,14 @@ module.exports = function createNewBackend({ runtimeDir = process.env.CS_RUNTIME
     const created = s.createdAt || null;
     return {
       key: s.key, sessionId: s.sessionId, label: s.label || '', name: s.displayName && s.displayName !== s.key.split(':').pop() ? s.displayName : (s.label || ''),
-      pinned: !!s.pinned, preview: s.lastMessagePreview || s.preview || s.displayName || '', updatedAt: s.updatedAt || s.lastActivityAt || 0, createdAt: created,
+      pinned: !!s.pinned, preview: s.derivedTitle || s.lastMessagePreview || s.preview || s.displayName || (s.isMain || s.classification === 'main' ? '主会话' : s.archived ? '(已归档会话)' : ''), updatedAt: s.updatedAt || s.lastActivityAt || 0, createdAt: created,
       model: s.model || '', provider: s.modelProvider || '', tokens: s.totalTokens || ((s.inputTokens || 0) + (s.outputTokens || 0)), size: 0,
       ctxUsed: s.contextTokens || s.totalTokens || 0, ctxMax: s.contextWindow || 1000000, compactions: s.compactionCount || 0,
       kind: s.key.includes(':subagent:') ? 'subagent' : s.key.includes(':cron:') ? 'cron' : s.isMain ? 'main' : 'chat', parent: s.spawnedBy || '', backend: 'new',
     };
   }
   async function listSessions() {
-    const r = { sessions: [] }; for (let off = 0, i = 0; i < 40; i++) { const p = await call('sessions.list', { limit: 500, offset: off, archived: 'all' }); r.sessions.push(...(p.sessions || [])); if (!p.hasMore || p.nextOffset == null || p.nextOffset <= off) break; off = p.nextOffset; } // paged: gateway caps each page
+    const r = { sessions: [] }; for (let off = 0, i = 0; i < 40; i++) { const p = await call('sessions.list', { limit: 500, offset: off, archived: 'all', includeDerivedTitles: true, includeLastMessage: true }, 60000); r.sessions.push(...(p.sessions || [])); if (!p.hasMore || p.nextOffset == null || p.nextOffset <= off) break; off = p.nextOffset; } // paged: gateway caps each page
     return (r.sessions || []).filter(s => !/:subagent:/.test(s.key)).map(s => Object.assign(mapSession(s), { archived: !!s.archived })).sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
   }
   async function transcript(key) {

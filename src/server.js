@@ -2,9 +2,10 @@
 // - 会话数据：只读 OpenClaw sessions.json + *.jsonl
 // - 改名/置顶：本目录 meta.json
 // - 发消息/模型/技能/定时任务：本机 OpenClaw 网关 WebSocket（与 Claw 原界面同一通道）
-const http = require('http'), fs = require('fs'), path = require('path');
+const http = require('http'), fs = require('fs'), path = require('path'), net = require('net');
 const gw = require('./gw');
 const newBackend = require('./backend-new')();
+const dshBackend = require('./backend-dsh')();
 const ocUpd = require('./oc-update')();
 const memHealth = require('./memhealth');
 const perf = require('./perf');   // 官方最新 OpenClaw（可选后端）
@@ -36,7 +37,12 @@ const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'im
 
 const loadMeta = () => { try { return JSON.parse(fs.readFileSync(META, 'utf8')); } catch { return {}; } };
 const saveMeta = m => { const tmp = META + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(m, null, 2), 'utf8'); fs.renameSync(tmp, META); };
-const loadIndex = () => JSON.parse(fs.readFileSync(path.join(SDIR, 'sessions.json'), 'utf8'));
+const loadIndex = () => { try { return JSON.parse(fs.readFileSync(path.join(SDIR, 'sessions.json'), 'utf8')); } catch { return {}; } };
+function gensparkGwPort() { if (+process.env.CLAW_GW_PORT) return +process.env.CLAW_GW_PORT; try { return JSON.parse(fs.readFileSync(path.join(STATE, 'genclaw.json'), 'utf8')).port || 28815; } catch { return 28815; } }
+function portOpen(p, ms = 250) { return new Promise(r => { const s = net.connect(p, '127.0.0.1'); const done = v => { try { s.destroy(); } catch {} r(v); }; s.setTimeout(ms, () => done(false)); s.once('connect', () => done(true)); s.once('error', () => done(false)); }); }
+function studioSettingsPath() { const d = path.join(process.env.LOCALAPPDATA || path.join(require('os').homedir(), 'AppData', 'Local'), 'ClawStudio'); try { fs.mkdirSync(d, { recursive: true }); } catch {} return path.join(d, 'settings.json'); }
+function readStudioPrefs() { try { return JSON.parse(fs.readFileSync(studioSettingsPath(), 'utf8')) || {}; } catch { return {}; } }
+function writeStudioPrefs(patch) { const cur = readStudioPrefs(); for (const k of ['backend', 'startGenspark', 'browser']) if (patch[k] !== undefined) cur[k] = patch[k]; const f = studioSettingsPath(), tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(cur, null, 2), 'utf8'); fs.renameSync(tmp, f); return cur; }
 
 // ---------- 转录解析 ----------
 function cleanUser(t) {
@@ -355,7 +361,8 @@ function scanUsage(file) {
   usageCache[file] = { mtime: st.mtimeMs, days }; return days;
 }
 function getUsage(nDays) {
-  const files = fs.readdirSync(SDIR).filter(f => /\.jsonl(\.deleted.*)?$/.test(f)).map(f => path.join(SDIR, f));
+  let rawFiles = []; try { rawFiles = fs.readdirSync(SDIR); } catch {}
+  const files = rawFiles.filter(f => /\.jsonl(\.deleted.*)?$/.test(f)).map(f => path.join(SDIR, f));
   const tot = {};
   for (const f of files) for (const [k, d] of Object.entries(scanUsage(f))) {
     const t = tot[k] || (tot[k] = { input: 0, output: 0, cache: 0, calls: 0, models: {} });
@@ -613,8 +620,20 @@ const routes = {
     if (!['zh', 'en'].includes(to)) return send(res, 400, { error: '目标语言只能是 zh 或 en' });
     send(res, 200, await translateText(text, to));
   },
-  'GET /api/ping': (u, res) => send(res, 200, { ok: true, build: frontHash(), pid: process.pid, node: process.version, electron: !!process.versions.electron, up: process.uptime() }),
-  'GET /': (u, res) => send(res, 200, fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('<head>', '<head><meta name="cs-build" content="' + frontHash() + '">'), 'text/html; charset=utf-8'),
+  'GET /api/ping': (u, res) => { res.setHeader('Access-Control-Allow-Origin', '*'); send(res, 200, { ok: true, build: frontHash(), pid: process.pid, node: process.version, electron: !!process.versions.electron, up: process.uptime() }); },
+  'GET /': async (u, res) => {
+    const [gensparkUp, newUp] = await Promise.all([portOpen(gensparkGwPort()), portOpen(newBackend.versions().port || 28816)]);
+    const boot = { gensparkUp, newUp, dshAvailable: dshBackend.available(), savedBackend: readStudioPrefs().backend || null };
+    const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('<head>', '<head><meta name="cs-build" content="' + frontHash() + '"><script>window.__CS_BOOT__=' + JSON.stringify(boot) + ';</script>');
+    send(res, 200, html, 'text/html; charset=utf-8');
+  },
+  'POST /api/prefs': async (u, res, req) => {
+    const body = JSON.parse(await readBody(req) || '{}');
+    const p = {};
+    if (['genspark', 'new', 'dsh'].includes(body.backend)) p.backend = body.backend;
+    if (typeof body.startGenspark === 'boolean') p.startGenspark = body.startGenspark;
+    send(res, 200, { ok: true, prefs: writeStudioPrefs(p) });
+  },
   'GET /api/sessions': (u, res) => send(res, 200, listSessions()),
   'GET /api/txcache': (u, res) => send(res, 200, Object.assign({ size: TX_CACHE.size, max: TX_MAX }, txStats)),
   'GET /api/transcript': (u, res) => {
@@ -726,7 +745,7 @@ const routes = {
   // ---- 官方 OpenClaw（独立运行时）新版本：检查 / 升级 / 重启 Claw Studio ----
   'GET /api/oc-update': async (u, res) => { try { send(res, 200, await ocUpd.check(u.searchParams.get('force') === '1')); } catch (e) { send(res, 500, { error: e.message }); } },
   'POST /api/oc-update': async (u, res) => { try { const c = await ocUpd.check(true); if (!c.available) return send(res, 400, { error: '已经是最新版 ' + c.current }); send(res, 200, ocUpd.start(c.latest)); } catch (e) { send(res, 409, { error: e.message }); } },
-  'POST /api/relaunch': (u, res) => { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 300); },   // supervise.js 2 秒内拉起新进程（会重新加载新版连接器）
+  'POST /api/relaunch': (u, res) => { send(res, 200, { ok: true }); setTimeout(() => dshBackend.shutdown().finally(() => process.exit(0)), 250); },   // supervise.js 2 秒内拉起新进程（会重新加载新版连接器）
   'GET /api/workspace': (u, res) => {
     const d = readWs(); const sk = u.searchParams.get('key');
     if (sk !== null) { const m = loadMeta()[sk] || {}; d.path = m.workspace || null; }   // 按会话：没有 key 记录 = 未设置
@@ -762,12 +781,13 @@ const routes = {
     const days = Math.min(90, +(u.searchParams.get('days') || 7)), since = Date.now() - days * 864e5;
     const ck = 'pm' + days; if (perfModelCache[ck] && Date.now() - perfModelCache[ck].t < 60e3) return send(res, 200, perfModelCache[ck].v);
     const by = {};
-    for (const f of fs.readdirSync(SDIR).filter(f => f.endsWith('.jsonl'))) { const fp = path.join(SDIR, f); try { if (fs.statSync(fp).mtimeMs < since) continue; } catch { continue; }
+    let sdirFiles = []; try { sdirFiles = fs.readdirSync(SDIR); } catch {}
+    for (const f of sdirFiles.filter(f => f.endsWith('.jsonl'))) { const fp = path.join(SDIR, f); try { if (fs.statSync(fp).mtimeMs < since) continue; } catch { continue; }
       for (const t of perf.turnsOf(fp, since)) (by[t.model || '?'] = by[t.model || '?'] || []).push(t); }
     const v = { days, models: Object.entries(by).map(([model, ts]) => Object.assign({ model }, perf.summarize(ts))).sort((a, b) => b.calls - a.calls) };
     perfModelCache[ck] = { t: Date.now(), v }; send(res, 200, v);
   },
-  'GET /api/backends': async (u, res) => { let oc = null; try { const h = await gw.connect(); oc = h.server && h.server.version; } catch {} send(res, 200, { genspark: { openclaw: oc, gsk: gskVersions().bundled }, new: newBackend.versions() }); },
+  'GET /api/backends': async (u, res) => { const gUp = await portOpen(gensparkGwPort()); let oc = null; if (gUp) { try { const h = await gw.connect(); oc = h.server && h.server.version; } catch {} } send(res, 200, { genspark: { online: gUp, openclaw: oc, gsk: gskVersions().bundled }, new: await newBackend.status(), dsh: dshBackend.status() }); },
   'GET /api/usage': (u, res) => send(res, 200, getUsage(Math.min(90, +u.searchParams.get('days') || 30))),
   'GET /api/selftest': async (u, res) => {
     if (u.searchParams.get('last')) { try { return send(res, 200, JSON.parse(fs.readFileSync(SELFTEST_FILE, 'utf8'))); } catch { return send(res, 200, null); } }
@@ -1065,7 +1085,39 @@ const newRoutes = {
     if (!['zh', 'en'].includes(to)) return send(res, 400, { error: '目标语言只能是 zh 或 en' });
     send(res, 200, await translateTextDS(text, to));
   },
-  'GET /api/backends': async (u, res) => { let oc = null; try { const h = await gw.connect(); oc = h.server && h.server.version; } catch {} send(res, 200, { genspark: { openclaw: oc, gsk: gskVersions().bundled }, new: await newBackend.status() }); },
+  'GET /api/backends': async (u, res) => { const gUp = await portOpen(gensparkGwPort()); let oc = null; if (gUp) { try { const h = await gw.connect(); oc = h.server && h.server.version; } catch {} } send(res, 200, { genspark: { online: gUp, openclaw: oc, gsk: gskVersions().bundled }, new: await newBackend.status(), dsh: dshBackend.status() }); },
+  'GET /api/selftest': async (u, res) => {
+    const stFile = path.join(STUDIO_DATA, 'selftest_new_last.json');
+    try { fs.mkdirSync(STUDIO_DATA, { recursive: true }); } catch {}
+    if (u.searchParams.get('last')) { try { return send(res, 200, JSON.parse(fs.readFileSync(stFile, 'utf8'))); } catch { return send(res, 200, null); } }
+    const R = [], add = (g, n, ok, d, fix) => R.push({ group: g, name: n, status: ok === true ? 'ok' : ok === 'warn' ? 'warn' : 'fail', detail: String(d || ''), fix: ok === true ? '' : (fix || '') });
+    const T = async (g, n, fn, fix) => { try { const [ok, d] = await fn(); add(g, n, ok, d, fix); } catch (e) { add(g, n, false, e.message, fix); } };
+    const st = await newBackend.status();
+    add('网关', '独立 OpenClaw 网关 (28816)', st.state === 'ready', st.state === 'ready' ? 'OpenClaw ' + (st.server || st.openclaw || '?') : (st.error || st.state), '运行 D:\\claw-runtime\\run-gateway.ps1 或重启 Claw Studio');
+    await T('网关', '模型列表', async () => { const m = await newBackend.models(); return [(m.models || []).length > 0, (m.models || []).length + ' 个模型（默认 ' + (m.default || '?') + '）']; }, '检查 D:\\claw-runtime\\state\\openclaw.json 与 .env');
+    await T('数据', '会话列表', async () => { const l = await newBackend.listSessions(); return [true, l.length + ' 个会话']; });
+    await T('网关', '技能列表', async () => { const s = await newBackend.call('skills.status', {}); return [true, ((s.skills || []).filter(k => k.eligible && !k.disabled)).length + ' 个可用技能']; });
+    await T('网关', '定时任务', async () => { const s = await newBackend.call('cron.list', { includeDisabled: true }); return [Array.isArray(s.jobs), (s.jobs || []).length + ' 个任务']; });
+    await T('数据', '独立工作区', () => { const nw = NEW_WS(); return [fs.existsSync(nw), nw]; });
+    add('环境', 'DEEPSEEK_API_KEY', userEnv('DEEPSEEK_API_KEY') ? true : 'warn', userEnv('DEEPSEEK_API_KEY') ? '已配置' : '未配置（翻译与 DeepSeek 模型需要）');
+    if (u.searchParams.get('deep') === '1') {
+      await T('端到端', '发消息并收到回复', async () => {
+        const key = 'agent:main:studio-selftest';
+        const got = new Promise((resolve, reject) => {
+          let offFn = null;
+          const to = setTimeout(() => { offFn && offFn(); reject(new Error('60 秒内没有回复')); }, 60000);
+          newBackend.subscribe(key, o => { const p = o.payload || {}; if (o.event === 'chat' && p.sessionKey === key && (p.state === 'final' || p.state === 'error')) { clearTimeout(to); offFn && offFn(); const txt = ((p.message && p.message.content) || []).map(c => c.text || '').join(''); p.state === 'final' ? resolve(txt) : reject(new Error(p.errorMessage || 'error')); } }).then(fn => { offFn = fn; }, reject);
+        });
+        await newBackend.send({ key, message: 'Self test: reply with OK only.' });
+        const reply = await got;
+        return [Boolean(reply.trim()), '回复：' + reply.trim().slice(0, 60)];
+      });
+    }
+    const summary = { ok: R.filter(x => x.status === 'ok').length, warn: R.filter(x => x.status === 'warn').length, fail: R.filter(x => x.status === 'fail').length };
+    const out = { at: new Date().toISOString(), backend: 'new', claw: '独立模式', openclaw: st.server || st.openclaw || '?', summary, results: R };
+    try { fs.writeFileSync(stFile, JSON.stringify(out, null, 2)); } catch {}
+    send(res, 200, out);
+  },
   'GET /api/sessions': async (u, res) => send(res, 200, await newBackend.listSessions()),
   'GET /api/transcript': async (u, res) => send(res, 200, await newBackend.transcript(u.searchParams.get('key'))),
   'GET /api/models': async (u, res) => send(res, 200, await newBackend.models()),
@@ -1116,8 +1168,17 @@ http.createServer(async (req, res) => {
   if (req.method === 'GET' && u.pathname === '/rulecheck.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(path.join(__dirname, 'rulecheck.js'))); }
   if (req.method === 'GET' && u.pathname === '/secretscan.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(path.join(__dirname, 'secretscan.js'))); }
   if (req.method === 'GET' && u.pathname === '/favicon.ico') { try { res.writeHead(200, { 'Content-Type': 'image/x-icon' }); return res.end(fs.readFileSync(path.join(__dirname, 'app', 'icon.ico'))); } catch {} }
-  // 后端切换：请求带 backend=new（查询参数或 x-cs-backend 头）时走官方 OpenClaw 适配层
+  // 后端切换：backend=new 走独立官方 OpenClaw；backend=dsh 走 DeepSeek Harness（均不依赖 Genspark Claw）
   const be = u.searchParams.get('backend') || req.headers['x-cs-backend'];
+  if (be === 'dsh') {
+    const rk = (req.method === 'HEAD' ? 'GET' : req.method) + ' ' + u.pathname;
+    if (rk === 'POST /api/translate' || rk === 'GET /api/backends') {
+      try { return await newRoutes[rk](u, res, req); } catch (e) { if (!res.headersSent) return send(res, 502, { error: e.message }); return; }
+    }
+    if (dshBackend.hasRoute(req.method, u.pathname)) {
+      try { return await dshBackend.handle(u, res, req); } catch (e) { if (!res.headersSent) return send(res, e.status || 502, { error: 'DeepSeek Harness：' + e.message }); return; }
+    }
+  }
   if (be === 'new') { const nh = newRoutes[(req.method === 'HEAD' ? 'GET' : req.method) + ' ' + u.pathname];
     if (nh) { try { return await nh(u, res, req); } catch (e) { if (!res.headersSent) return send(res, 502, { error: '官方 OpenClaw：' + e.message }); return; } } }
   const h = routes[(req.method === 'HEAD' ? 'GET' : req.method) + ' ' + u.pathname];
@@ -1125,3 +1186,4 @@ http.createServer(async (req, res) => {
   try { await h(u, res, req); }
   catch (e) { if (!res.headersSent) send(res, 502, { error: e.message }); }
 }).listen(PORT, '127.0.0.1', () => warmTranscripts(8) || console.log('Claw 会话管理器: http://127.0.0.1:' + PORT));
+for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => dshBackend.shutdown().finally(() => process.exit(0)));

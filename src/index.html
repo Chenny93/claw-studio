@@ -83,6 +83,8 @@ button{cursor:pointer}
 #info .upd{color:var(--acc)}
 #info .be select{font:inherit;font-size:11.5px;color:var(--fg2);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:1px 4px;max-width:150px}
 body.be-new #info{border-color:#10b981;box-shadow:0 0 0 1px #10b98155}
+body.be-dsh #info{border-color:#3b82f6;box-shadow:0 0 0 1px #3b82f655}
+body.be-dsh [data-d="allow-always"]{display:none}
 
 /* ---------- 主区 ---------- */
 #main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
@@ -491,7 +493,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 .frm input:focus,.frm select:focus,.frm textarea:focus{border-color:var(--acc)}
 .pbtn{height:36px;padding:0 18px;border:none;border-radius:10px;background:var(--ubg);color:#fff;font-weight:600;box-shadow:0 4px 12px rgba(99,102,241,.3)}
 .hint{font-size:12px;color:var(--mut)}
-#ocupd{position:fixed;right:22px;top:72px;width:340px;background:var(--panel);border:1px solid var(--bd);border-radius:16px;box-shadow:var(--shadow2);padding:16px 18px;z-index:46;display:none;animation:in .3s}#ocupd .uh{display:flex;align-items:center;gap:10px;margin-bottom:6px}#ocupd .uh .logo{width:34px;height:34px;font-size:17px;border-radius:10px;display:flex;align-items:center;justify-content:center}#ocupd p{font-size:12.5px;line-height:1.6;margin:6px 0 12px;color:var(--mut)}#ocupd .ua{display:flex;justify-content:flex-end;gap:8px}#ocupd .x{position:absolute;right:10px;top:10px}
+#ocupd{position:fixed;right:22px;top:72px;width:340px;background:var(--panel);border:1px solid var(--bd);border-radius:16px;box-shadow:var(--shadow2);padding:16px 18px;z-index:46;display:none;animation:in .3s}#ocupd .uh{display:flex;align-items:center;gap:10px;margin-bottom:6px}#ocupd .uh .logo{width:34px;height:34px;font-size:17px;border-radius:10px;display:flex;align-items:center;justify-content:center}#ocupd p{font-size:12.5px;line-height:1.6;margin:6px 0 12px;color:var(--mut)}#ocupd .ua{display:flex;justify-content:flex-end;gap:8px}#ocupd .sec{height:34px;padding:0 14px;border:1px solid var(--bd);background:var(--panel);color:var(--fg);border-radius:10px;font-size:13px}#ocupd .uh b{font-size:14.5px}#ocupd .uh small{display:block;color:var(--mut);font-size:12px}#ocupd .x{position:absolute;right:10px;top:10px}
 #upd{position:fixed;right:22px;top:72px;width:340px;background:var(--panel);border:1px solid var(--bd);border-radius:16px;box-shadow:var(--shadow2);padding:16px 18px;z-index:45;display:none;animation:in .3s}
 #upd .uh{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 #upd .uh .logo{width:34px;height:34px;font-size:17px;border-radius:10px}
@@ -669,10 +671,17 @@ const fmtS=t=>{if(!t)return'';const d=new Date(t),p=n=>String(n).padStart(2,'0')
 const hm=t=>t?new Date(t).toLocaleTimeString('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit'}):'';
 const rel=t=>{if(!t)return'';const d=new Date(t),n=new Date();const days=Math.floor((new Date(n.toDateString())-new Date(d.toDateString()))/864e5);return days===0?hm(t):days===1?'昨天':days<7?days+' 天前':(d.getMonth()+1)+'/'+d.getDate();};
 const title=s=>(s.name||s.label||s.preview||'(空会话)').replace(/^\s*<\d+>\.?\s*/,'');
-let BACKEND=localStorage.getItem('cs.backend')==='new'?'new':'genspark';
-const withBe=p=>BACKEND==='new'&&p.startsWith('/api/')?p+(p.includes('?')?'&':'?')+'backend=new':p;
+const BOOT=window.__CS_BOOT__||{};const VALID_BE=['genspark','new','dsh'];const BE_NAME={genspark:'Genspark Claw',new:'官方 OpenClaw（新版）',dsh:'DeepSeek Harness'};
+const _savedBe=localStorage.getItem('cs.backend')||BOOT.savedBackend||'';
+let BACKEND=VALID_BE.includes(_savedBe)?_savedBe:(BOOT.newUp!==false?'new':BOOT.dshAvailable?'dsh':'genspark'),AUTO_BE_FROM=null;
+if(BACKEND==='genspark'&&BOOT.gensparkUp===false&&sessionStorage.getItem('cs.manualBe')!=='genspark'){AUTO_BE_FROM='genspark';BACKEND=BOOT.newUp?'new':(BOOT.dshAvailable?'dsh':'new');}
+if(!AUTO_BE_FROM)fetch('/api/prefs',{method:'POST',body:JSON.stringify({backend:BACKEND})}).catch(()=>{});
+const withBe=p=>BACKEND!=='genspark'&&p.startsWith('/api/')?p+(p.includes('?')?'&':'?')+'backend='+BACKEND:p;
 const _ES=window.EventSource;window.EventSource=function(u,o){return new _ES(withBe(u),o);};
-const api=async(p,body)=>{const r=await fetch(withBe(p),body?{method:'POST',body:JSON.stringify(body)}:undefined);const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||r.status);return j;};
+const apiInflight=new Map();
+const api=async(p,body)=>{if(!body){const k=withBe(p);if(apiInflight.has(k))return apiInflight.get(k);const pr=apiRaw(p).finally(()=>apiInflight.delete(k));apiInflight.set(k,pr);return pr;}return apiRaw(p,body);};
+// GET 20s 超时 + 同一地址并发去重：防止轮询堆积占满浏览器每站 6 个连接（会让 /api/ping 排队超时、误报断线）
+const apiRaw=async(p,body)=>{const ac=body?null:new AbortController();const tm=ac&&setTimeout(()=>ac.abort(),20000);let r;try{r=await fetch(withBe(p),body?{method:'POST',body:JSON.stringify(body)}:{signal:ac.signal});}finally{tm&&clearTimeout(tm);}const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||r.status);return j;};
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2400);}
 
 // ---------- 主题 ----------
@@ -1187,7 +1196,7 @@ let CACHE_TTL=5*60e3;                          // 缓存寿命：启动后用 /a
 let perfInfo={key:null,d:null,t:0};
 async function loadPerf(key,force){if(!key)return null;if(!force&&perfInfo.key===key&&Date.now()-perfInfo.t<15e3)return perfInfo.d;try{const d=await api('/api/perf?key='+encodeURIComponent(key));perfInfo={key,d,t:Date.now()};if(d.ttl&&d.ttl.minutes)CACHE_TTL=d.ttl.minutes*60e3;}catch{perfInfo={key,d:null,t:Date.now()};}renderCacheT();return perfInfo.d;}
 const CR_PER_USD=787, CR_LO=611, CR_HI=1219;   // 用户历史数据：每 1 美元官方费用约扣的 Genspark 积分
-const PRICE={'opus-5-5':[4,.2],'opus-5':[5,.5],'opus-4':[5,.5],'fable-5-1':[10,.25],'fable-5-2':[8,.2],'fable-5':[10,1],'sonnet-5-5':[2,.1],'sonnet-5':[2,.2],'sonnet-4':[3,.3],'haiku-5-5':[.1,.01],'haiku-4':[1,.1]};
+const PRICE={'opus-5-5':[4,.2],'opus-5':[5,.5],'opus-4':[5,.5],'fable-5-1':[10,.25],'fable-5-2':[8,.2],'fable-5':[10,1],'sonnet-5-5':[2,.1],'sonnet-5':[2,.2],'sonnet-4':[3,.3],'haiku-5-5':[.1,.01],'haiku-4':[1,.1],'deepseek-flash':[.3,.03],'deepseek-v4-pro':[2,.2],'deepseek-v4-flash-vision-exp':[.3,.03]};
 function priceOf(m){m=String(m||'');for(const k of Object.keys(PRICE).sort((a,b)=>b.length-a.length))if(m.includes(k))return PRICE[k];return [4,.2];}
 let cacheInfo={key:null,last:null,t:0};
 async function loadCacheInfo(key){if(!key)return null;loadPerf(key);try{const r=await api('/api/ctxcost?key='+encodeURIComponent(key));cacheInfo={key,last:r.last||null,t:Date.now()};}catch{cacheInfo={key,last:null,t:Date.now()};}renderCacheT();return cacheInfo.last;}
@@ -1314,7 +1323,7 @@ async function sendMsg(){
   if(cuMode&&text&&!text.startsWith('/'))text='请使用 computer_use 工具在我的电脑上完成以下操作（需要时先截图查看屏幕）：\n'+text;
   $('#sendb').disabled=true;
   let key=newMode?null:selKey;const model=newMode?$('#model').value:null;
-  if(!key){$('#main').classList.remove('home');key='agent:main:chat-'+Date.now();selKey=key;newMode=false;$('#hdr h2').textContent=(shown||'[附件]').slice(0,80);$('#hdr .k').textContent='新对话 · 刚刚';$('#msgs').innerHTML='';}
+  if(!key){$('#main').classList.remove('home');key=BACKEND==='dsh'?'session-'+(crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):Date.now().toString(16)+Math.random().toString(16).slice(2)):'agent:main:chat-'+Date.now();selKey=key;newMode=false;$('#hdr h2').textContent=(shown||'[附件]').slice(0,80);$('#hdr .k').textContent='新对话 · 刚刚';$('#msgs').innerHTML='';}
   subscribe(key);
   const sending=files.slice();files=[];renderAtt();
   const ub=bubble('user',shown,Date.now(),sending.filter(f=>f.url).map(f=>({src:f.url})));
@@ -1338,7 +1347,20 @@ function goHome(){if(es)es.close();newMode=true;selKey=null;setBusy(null);if(all
 $('#homebtn').onclick=goHome;
 // ---------- 账户 ----------
 async function loadInfo(){
-  try{const i=await api('/api/info');const c=i.credit||{};
+  const beRow='<div class="ln be"><span>后端</span><select id="besel" title="切换 Claw Studio 连接的后端"><option value="new">官方 OpenClaw（新版）</option><option value="dsh">DeepSeek Harness</option><option value="genspark">Genspark Claw</option></select></div>';
+  const bindBe=()=>{const bs=$('#besel');if(bs){bs.value=BACKEND;bs.onchange=()=>{localStorage.setItem('cs.backend',bs.value);sessionStorage.setItem('cs.manualBe',bs.value);fetch('/api/prefs',{method:'POST',body:JSON.stringify({backend:bs.value})}).catch(()=>{});toast('切换到 '+(BE_NAME[bs.value]||bs.value)+'，正在重新加载…');setTimeout(()=>location.reload(),500);};}document.body.classList.toggle('be-new',BACKEND==='new');document.body.classList.toggle('be-dsh',BACKEND==='dsh');const lo=$('#logsrc option');if(lo)lo.textContent=BACKEND==='dsh'?'DeepSeek Harness 运行时':'Claw 网关（OpenClaw）';};
+  try{const i=await api('/api/info');
+    if(i.backend==='dsh'){
+      $('#info').innerHTML=
+        '<div class="cr"><span>🐋</span><span class="v" style="font-size:15px">DeepSeek Harness</span><span style="flex:1"></span>'+(i.running?'<span class="badge">'+i.running+' 运行中</span>':'<span class="badge">独立</span>')+'</div>'+
+        '<div class="ln"><span>运行时版本</span><b>'+esc(i.dsh||'按需启动')+'</b></div>'+
+        '<div class="ln"><span>默认模型</span><b>'+esc((i.defaultModel||'?').split('/').pop())+'</b></div>'+
+        '<div class="ln"><span>活跃实例</span><b>'+esc(String(i.runtimes||0))+'</b></div>'+
+        '<div class="ln"><span>DSH_HOME</span><b title="'+esc(i.home||'')+'">'+esc((i.home||'').split(/[\\/]/).slice(-2).join('/'))+'</b></div>'+
+        beRow;
+      bindBe();return;
+    }
+    const c=i.credit||{};
     const upd=i.update&&i.update.lastAvailableVersion&&i.openclaw&&i.update.lastAvailableVersion!==i.openclaw;
     $('#info').innerHTML=
       '<div class="cr"><span>💎</span><span class="v">'+(c.balance!=null?Number(c.balance).toLocaleString():'—')+'</span><span>积分</span><span style="flex:1"></span>'+(c.membership?'<span class="badge">'+esc(c.membership.toUpperCase())+'</span>':'')+'</div>'+
@@ -1346,13 +1368,13 @@ async function loadInfo(){
       '<div class="ln"><span>Claw 版本</span><b>'+esc(i.claw)+(i.clawUpdate&&i.clawUpdate.available?' <span class="upd">↑ '+esc(i.clawUpdate.latest)+'</span>':'')+'</b></div>'+
       '<div class="ln"><span>OpenClaw 内核</span><b>'+esc(i.openclaw||'?')+(upd?' <span class="upd" title="OpenClaw 有新版本可更新">↑ '+esc(i.update.lastAvailableVersion)+'</span>':'')+'</b></div>'+
       '<div class="ln"><span>gsk CLI</span><b>'+esc((i.gsk&&i.gsk.current)||'?')+(i.gsk&&i.gsk.latest&&i.gsk.current&&i.gsk.latest!==i.gsk.current?' <span class="upd" title="gsk 有新版本">→ '+esc(i.gsk.latest)+'</span>':'')+'</b></div>'+
-      '<div class="ln be"><span>后端</span><select id="besel" title="切换 Claw Studio 连接的网关"><option value="genspark">Genspark Claw</option><option value="new">官方 OpenClaw（新版）</option></select></div>'+
+      beRow+
       (i.backend==='new'&&i.backendState&&i.backendState!=='ready'?'<div class="hint" style="color:var(--bad)">新网关：'+esc(i.backendState)+(i.backendError?' · '+esc(i.backendError):'')+'</div>':'')+
-      (c.at?'<div class="ln" style="opacity:.75"><span>积分更新于</span><span>'+esc(c.at.slice(5,16))+'</span></div>':'')+(c.error?'<div class="hint">'+esc(c.error)+'</div>':'')+(i.clawUpdate&&i.clawUpdate.available?'<button class="updbtn" onclick="showUpd(true)">⬆ 升级到 '+esc(i.clawUpdate.latest)+'</button>':'');
-    handleUpd(i.clawUpdate);
-    const bs=$('#besel');if(bs){bs.value=BACKEND;bs.onchange=()=>{localStorage.setItem('cs.backend',bs.value);toast('切换到 '+(bs.value==='new'?'官方 OpenClaw（新版）':'Genspark Claw')+'，正在重新加载…');setTimeout(()=>location.reload(),500);};}
-    document.body.classList.toggle('be-new',BACKEND==='new');
-  }catch(e){$('#info').innerHTML='<span class="hint">账户信息读取失败：'+esc(e.message)+'</span>';}
+      (i.backend==='genspark'&&!i.openclaw?'<div class="hint" style="color:var(--warn)">Genspark Claw 未打开 · 可在上方切换「官方 OpenClaw」或「DeepSeek Harness」</div>':'')+
+      (c.at?'<div class="ln" style="opacity:.75"><span>积分更新于</span><span>'+esc(c.at.slice(5,16))+'</span></div>':'')+(c.error&&i.backend==='genspark'?'<div class="hint">'+esc(c.error)+'</div>':'')+(i.clawUpdate&&i.clawUpdate.available?'<button class="updbtn" onclick="showUpd(true)">⬆ 升级到 '+esc(i.clawUpdate.latest)+'</button>':'');
+    if(i.backend==='genspark')handleUpd(i.clawUpdate);
+    bindBe();
+  }catch(e){$('#info').innerHTML='<div class="hint" style="margin-bottom:6px">后端信息读取失败：'+esc(e.message)+'</div>'+beRow;bindBe();}
 }
 
 // ---------- 文件卡片 / 预览 ----------
@@ -1740,7 +1762,7 @@ function renderSelftest(r){
   if(!r){$('#stbody').innerHTML='<div class="hint">还没有自检记录，点上方「快速检查」。</div>';return;}
   const s=r.summary,vc=r.versionChangedFrom;
   $('#stbody').innerHTML='<div style="margin:4px 0 12px;font-size:13px">'+(s.fail?'❌ <b>'+s.fail+' 项失败</b>':s.warn?'⚠️ 全部可用，'+s.warn+' 项需留意':'✅ <b>全部正常</b>')+
-    ' · '+s.ok+' 通过 / '+s.warn+' 警告 / '+s.fail+' 失败 · Claw '+esc(r.claw||'?')+' · OpenClaw '+esc(r.openclaw||'?')+' · '+fmtS(r.at)+
+    ' · '+s.ok+' 通过 / '+s.warn+' 警告 / '+s.fail+' 失败 · '+(r.backend==='dsh'?'DeepSeek Harness':('Claw '+esc(r.claw||'?')+' · OpenClaw '+esc(r.openclaw||'?')))+' · '+fmtS(r.at)+
     (vc&&(vc.claw||vc.openclaw)?'<br><span class="hint">由版本变化自动触发：'+esc(vc.claw||'?')+' → '+esc(r.claw)+'，OpenClaw '+esc(vc.openclaw||'?')+' → '+esc(r.openclaw)+'</span>':'')+'</div>'+
     r.results.map(x=>'<div class="str"><span class="si">'+SI[x.status]+'</span><div class="sn">'+esc(x.name)+'<small>'+esc(x.group)+'</small></div><div class="sd">'+esc(x.detail)+(x.status!=='ok'&&x.fix?'<span class="sf">修复方向：'+esc(x.fix)+'</span>':'')+'</div></div>').join('')+
     (s.fail||s.warn?'<div class="hint" style="margin-top:12px">把这个页面截图发给 Claw，说「Claw Studio 自检有问题，帮我修」即可。</div>':'');
@@ -1819,7 +1841,7 @@ async function loadCron(){
         '<div class="jm"><span>⏱ '+esc(schedText(j.schedule))+'</span>'+(j.enabled&&st.nextRunAtMs?'<span>⏭ '+fmt(st.nextRunAtMs)+'</span>':'')+(st.lastRunAtMs?'<span>⏮ '+fmt(st.lastRunAtMs)+'</span>':'')+'<span>'+mode+'</span></div>'+
         (st.lastError&&!ok&&j.enabled?'<div class="err" title="'+esc(st.lastError)+'">⚠ '+esc(st.lastError)+'</div>':'')+
         '<div class="jr" id="jr-'+j.id+'"></div></div>'+
-        '<div class="ja"><button class="ib" title="运行记录" data-c="runs" data-id="'+j.id+'">🕘</button><button class="ib" title="立即运行" data-c="run" data-id="'+j.id+'">▶</button><button class="ib" title="'+(j.enabled?'停用':'启用')+'" data-c="toggle" data-en="'+(j.enabled?1:0)+'" data-id="'+j.id+'">'+(j.enabled?'⏸':'⏵')+'</button><button class="ib" title="删除" data-c="remove" data-id="'+j.id+'" data-n="'+esc(j.name)+'">🗑</button></div></div>';}).join(''):'<div class="hint" style="padding:16px;text-align:center">还没有定时任务</div>');
+        '<div class="ja"><button class="ib" title="运行记录" data-c="runs" data-id="'+j.id+'">🕘</button><button class="ib" title="立即运行" data-c="run" data-id="'+j.id+'">▶</button><button class="ib" title="'+(j.enabled?'停用':'启用')+'" data-c="toggle" data-en="'+(j.enabled?1:0)+'" data-id="'+j.id+'">'+(j.enabled?'⏸':'⏵')+'</button><button class="ib" title="删除" data-c="remove" data-id="'+j.id+'" data-n="'+esc(j.name)+'">🗑</button></div></div>';}).join(''):'<div class="hint" style="padding:16px;text-align:center">'+esc(r.unsupported&&r.hint?r.hint:'还没有定时任务')+'</div>');
     cronBadge();
   }catch(e){$('#crontab').innerHTML='<div class="hint">读取失败：'+esc(e.message)+'</div>';}
 }
@@ -1857,6 +1879,7 @@ goHome();
 // 支持 #theme=dark&open=<key> 直达（方便收藏 / 截图）
 (()=>{const p=new URLSearchParams(location.hash.slice(1));if(p.get('theme')&&THEMES.includes(p.get('theme')))applyTheme(p.get('theme'),true);if(p.get('open'))setTimeout(()=>open(p.get('open')),300);})();
 load();loadModels();loadSkills();loadInfo();loadWs();
+if(AUTO_BE_FROM)setTimeout(()=>toast('Genspark Claw 未运行，已自动使用「'+(BE_NAME[BACKEND]||BACKEND)+'」'),400);
 setInterval(load,30000);setInterval(loadInfo,120000);
 // ---- 断线检测：后台没了就显示横幅，恢复后重新订阅/刷新，不用关窗口 ----
 // ---- 前端代码更新提醒 ----
@@ -1886,7 +1909,7 @@ $('#nbx').onclick=()=>{nbDismissed=$('#newbuild').dataset.b||'';$('#newbuild').s
   function render(){
     const s=info&&info.status;const go=$('#ocupdgo');
     if(s&&(s.state==='running'||s.state==='rolling-back')){$('#ocupdv').textContent=(s.from||'')+'  →  '+(s.to||s.target||'');
-      $('#ocupdp').textContent=s.state==='rolling-back'?'出错了，正在回滚到旧版…':'正在升级：'+(PH[s.phase]||s.phase)+'…（可以继续用，完成后会提示）';go.disabled=true;go.textContent='升级中…';box.style.display='block';return true;}
+      $('#ocupdp').textContent=s.state==='rolling-back'?'出错了，正在回滚到旧版…':'正在升级：'+(PH[s.phase]||s.phase)+'…（升级完成后才能使用，期间发消息会失败；完成后会提示）';$('#ocupdlater').style.display='none';go.disabled=true;go.textContent='升级中…';box.style.display='block';return true;}
     if(s&&s.state==='done'&&s.needRelaunch&&s.to===info.current&&localStorage.ocupdRelaunched!==s.to){$('#ocupdv').textContent=s.from+'  →  '+s.to;
       $('#ocupdp').innerHTML='✅ 新版已装好并通过健康检查（'+(s.health?s.health.models+' 个模型、'+s.health.sessions+' 个会话':'')+'）。点「重启 Claw Studio」后开始使用新版。<br><small>备份：'+esc(s.backup||'')+'</small>';
       go.disabled=false;go.textContent='重启 Claw Studio';go.onclick=relaunch;box.style.display='block';return true;}
@@ -1903,7 +1926,7 @@ $('#nbx').onclick=()=>{nbDismissed=$('#newbuild').dataset.b||'';$('#newbuild').s
     if(!info.available||snoozed(info.latest)){box.style.display='none';return;}
     $('#ocupdv').textContent=info.current+'  →  '+info.latest;
     $('#ocupdp').textContent='升级只影响「新」后端（独立 OpenClaw，D:\\claw-runtime），Genspark Claw 不受影响。升级前自动备份；任何一步失败都会自动回滚到旧版。升级期间新后端会暂停 1–5 分钟。';
-    const go=$('#ocupdgo');go.disabled=false;go.textContent='升级';go.onclick=async()=>{go.disabled=true;go.textContent='启动中…';
+    $('#ocupdlater').style.display='';const go=$('#ocupdgo');go.disabled=false;go.textContent='升级';go.onclick=async()=>{go.disabled=true;go.textContent='启动中…';
       try{const r=await fetch('/api/oc-update',{method:'POST'});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);setTimeout(()=>check(),1500);}
       catch(e){$('#ocupdp').innerHTML='<span style="color:#d92d20">⚠ '+esc(e.message)+'</span>';go.disabled=false;go.textContent='重试';}};
     box.style.display='block';}
@@ -1912,6 +1935,8 @@ $('#nbx').onclick=()=>{nbDismissed=$('#newbuild').dataset.b||'';$('#newbuild').s
 })();
 (function(){let down=0,pid=null;const B=$('#offline');$('#offr').onclick=()=>saveDraftAndReload();
   async function ping(){let j=null;try{const c=new AbortController();const t=setTimeout(()=>c.abort(),4000);const r=await fetch('/api/ping',{cache:'no-store',signal:c.signal});clearTimeout(t);if(r.ok)j=await r.json();}catch{}
+    // 同源连接槽可能被长请求占满：换 host（localhost/127.0.0.1 是不同连接池）再问一次，活着就不算断线
+    if(!j){try{const h=location.hostname==='localhost'?'127.0.0.1':'localhost';const c=new AbortController();const t=setTimeout(()=>c.abort(),4000);const r=await fetch(location.protocol+'//'+h+':'+location.port+'/api/ping',{cache:'no-store',signal:c.signal});clearTimeout(t);if(r.ok)j=await r.json();}catch{}}
     if(!j){down++;if(down>=2){B.classList.remove('ok');$('#offt').textContent='与 Claw Studio 后台的连接断开了（第 '+down+' 次重试）。Claw 升级/重启时会这样，恢复后自动重连…';B.style.display='flex';}return;}
     checkBuild(j.build);
     const restarted=pid&&j.pid!==pid;pid=j.pid;

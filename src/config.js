@@ -23,10 +23,9 @@ function findStateDir() {
   return best;
 }
 
-const STATE = findStateDir();
-if (!STATE) {
-  console.error('[Claw Studio] 找不到 Genspark Claw 的用户数据目录（' + path.join(CLAW_ROOT, 'users') + '）。请先安装并登录 Genspark Claw，或设置环境变量 CLAW_STATE_DIR。');
-  process.exit(1);
+const STATE = findStateDir() || path.join(LOCALAPPDATA, 'ClawStudio', 'genspark-empty');
+if (!fs.existsSync(path.join(STATE, 'openclaw.json'))) {
+  console.log('[Claw Studio] 未检测到 Genspark Claw 用户数据，将以独立模式运行（官方 OpenClaw / DeepSeek Harness）。');
 }
 
 function readGenclaw() { try { return JSON.parse(fs.readFileSync(path.join(STATE, 'genclaw.json'), 'utf8')); } catch { return {}; } }
@@ -50,7 +49,7 @@ module.exports = {
   CLAW_EXE,
   ASAR: CLAW_EXE ? path.join(path.dirname(CLAW_EXE), 'resources', 'app.asar') : null,
   UPD_DIR: path.join(LOCALAPPDATA, 'genclaw-updater', 'pending'),
-  GW_PORT: () => readGenclaw().port || 28815,
+  GW_PORT: () => +process.env.CLAW_GW_PORT || readGenclaw().port || 28815,
   PORT: +(process.env.CLAW_STUDIO_PORT || 28900),
   DATA_DIR: path.join(LOCALAPPDATA, 'ClawStudio'),   // Studio 自己的数据（改名/置顶、自检结果、上传文件）
 };

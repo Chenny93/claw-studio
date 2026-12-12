@@ -15,7 +15,7 @@ class Gateway {
   connect() {
     if (this.ready) return this.ready;
     this.ready = new Promise((resolve, reject) => {
-      const port = readPort();
+      const port = +process.env.CLAW_GW_PORT || readPort();
       const ws = new WebSocket('ws://127.0.0.1:' + port, { headers: { Origin: 'http://127.0.0.1:' + port } });
       this.ws = ws;
       let done = false;
