@@ -439,22 +439,50 @@ function listSubagents(parent) {
   return out.sort((a, b) => (a.status === 'running' ? 0 : 1) - (b.status === 'running' ? 0 : 1) || b.updatedAt - a.updatedAt);
 }
 
-// ---- 后台任务：扫描近 N 小时对话里的后台 exec（"Command still running (session X, pid N)"），用 PID 判断是否仍在运行 ----
+// ---- 后台任务：扫描近 N 小时对话里的后台 exec ----
+// 2026-12-12 修复（假"运行中"）：
+//  1) 只认 exec 工具结果的结构化字段 details.status==='running' + sessionId/pid，不再对输出文本做正则（否则输出里"提到"这句话也会被登记）；
+//  2) 结束信号补全：process poll/kill 结果、"Exec completed/failed (<id前8位>" 系统事件、"No session found"；
+//  3) PID 复用防护：Windows 会复用 PID，仅 pidAlive 不够——再核对进程创建时间不晚于任务启动时间。
 const bgCache = {};
 function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
+let pidStartCache = { at: 0, map: {} };
+function pidStartTimes(pids) {
+  if (!pids.length) return {};
+  if (Date.now() - pidStartCache.at < 15000 && pids.every(p => p in pidStartCache.map)) return pidStartCache.map;
+  const map = {};
+  try {
+    const out = require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-Command',
+      'Get-CimInstance Win32_Process -Filter "' + pids.map(p => 'ProcessId=' + (+p)).join(' or ') + '" | ForEach-Object { "$($_.ProcessId) $([DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds())" }'],
+      { encoding: 'utf8', windowsHide: true, timeout: 8000 });
+    for (const line of out.split(/\r?\n/)) { const m = line.trim().match(/^(\d+) (\d+)$/); if (m) map[+m[1]] = +m[2]; }
+    for (const p of pids) if (!(p in map)) map[p] = null;   // 查不到 = 进程不存在
+  } catch { for (const p of pids) map[p] = undefined; }      // 查询失败 = 未知，退回只用 pidAlive
+  pidStartCache = { at: Date.now(), map }; return map;
+}
 function scanBg(file, key) {
   let st; try { st = fs.statSync(file); } catch { return []; }
   const c = bgCache[file]; if (c && c.mtime === st.mtimeMs) return c.items;
   const items = [], byId = {}, bySess = {};
+  const textOf = m => Array.isArray(m.content) ? m.content.filter(c => c.type === 'text').map(c => c.text).join('\n') : String(m.content || '');
   for (const l of fs.readFileSync(file, 'utf8').split('\n')) {
-    if (!l.includes('toolCall') && !l.includes('toolResult')) continue;
+    if (!l.includes('toolCall') && !l.includes('toolResult') && !l.includes('Exec ')) continue;
     let e; try { e = JSON.parse(l); } catch { continue; } const m = e.message; if (!m) continue;
     if (m.role === 'assistant' && Array.isArray(m.content)) for (const x of m.content) if (x.type === 'toolCall') byId[x.id] = { name: x.name, args: x.arguments || {}, ts: e.timestamp };
     if (m.role === 'toolResult') {
-      const call = byId[m.toolCallId]; const txt = Array.isArray(m.content) ? m.content.filter(c => c.type === 'text').map(c => c.text).join('\n') : String(m.content || '');
-      if (call && call.name === 'exec') { const r = txt.match(/Command still running \(session ([\w-]+), pid (\d+)\)/);
-        if (r) { const it = { key, session: r[1], pid: +r[2], command: String(call.args.command || '').slice(0, 400), startedAt: Date.parse(call.ts) || 0, exited: null }; items.push(it); bySess[r[1]] = it; } }
-      if (call && call.name === 'process') { const sid = call.args.sessionId; const it = bySess[sid]; const x = txt.match(/(?:Process exited with code|exited with code) (-?\d+)/); if (it && x) it.exited = +x[1]; if (it && call.args.action === 'kill') it.exited = it.exited ?? 'killed'; }
+      const call = byId[m.toolCallId]; const txt = textOf(m); const d = m.details || {};
+      if (call && call.name === 'exec' && d.status === 'running' && d.sessionId && d.pid) {
+        const it = { key, session: String(d.sessionId), pid: +d.pid, command: String(call.args.command || '').slice(0, 400), startedAt: +d.startedAt || Date.parse(call.ts) || 0, exited: null };
+        items.push(it); bySess[it.session] = it;
+      }
+      if (call && call.name === 'process') { const it = bySess[call.args.sessionId];
+        if (it) { const x = txt.match(/(?:Process exited with code|exited with code) (-?\d+)/); if (x) it.exited = +x[1];
+          if (/No (?:active |running )?session found|Unknown session/i.test(txt)) it.exited = it.exited ?? 'gone';
+          if (call.args.action === 'kill') it.exited = it.exited ?? 'killed'; } }
+    }
+    if (m.role === 'user' || m.role === 'system') {   // 网关注入的完成事件："Exec completed (good-she, code 0)"
+      const t = textOf(m); const re = /Exec (?:completed|failed) \(([\w-]{1,16}), (?:code (-?\d+)|signal \w+)/g; let x;
+      while ((x = re.exec(t))) for (const it of items) if (it.exited == null && it.session.startsWith(x[1])) it.exited = x[2] != null ? +x[2] : 'signal';
     }
   }
   bgCache[file] = { mtime: st.mtimeMs, items }; return items;
@@ -462,7 +490,15 @@ function scanBg(file, key) {
 function listBg(hours) {
   const idx = loadIndex(), since = Date.now() - hours * 3600e3, out = [];
   for (const [key, v] of Object.entries(idx)) { if ((v.updatedAt || 0) < since) continue;
-    for (const it of scanBg(v.sessionFile || path.join(SDIR, v.sessionId + '.jsonl'), key)) if (it.startedAt >= since) out.push(Object.assign({}, it, { running: it.exited == null && pidAlive(it.pid) })); }
+    for (const it of scanBg(v.sessionFile || path.join(SDIR, v.sessionId + '.jsonl'), key)) if (it.startedAt >= since) out.push(Object.assign({}, it)); }
+  const cand = out.filter(it => it.exited == null && pidAlive(it.pid));
+  const starts = pidStartTimes([...new Set(cand.map(it => it.pid))]);
+  for (const it of out) {
+    if (it.exited != null || !cand.includes(it)) { it.running = false; continue; }
+    const ct = starts[it.pid];
+    it.running = ct === undefined ? true : (ct !== null && ct <= it.startedAt + 5000);   // 进程比任务"更年轻" = PID 已被复用
+    if (!it.running && ct) it.pidReused = true;
+  }
   return out.sort((a, b) => b.running - a.running || b.startedAt - a.startedAt);
 }
 
