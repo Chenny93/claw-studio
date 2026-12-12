@@ -116,6 +116,14 @@ module.exports = (ctx) => async function selftest(deep) {
     return [a.length === 1 && b.length === 0, '应命中 ' + a.length + '/1，误报 ' + b.length + '/0'];
   }, 'secretscan.js 规则被改坏了：跑 node secretscan.test.js 看具体哪条');
 
+  await T('Studio', '回复后规则核验（单测抽样）', () => {
+    const C = require('./rulecheck');
+    const a = C.check('The self-test passed and I pushed the commit to origin. Next I will refresh the window and check again.', { lang: 'zh' }).map(x => x.id).join();
+    const b = C.check('自检 18/18 通过，文件在 `C:\\a\\b.png`。', { lang: 'zh' }).length;
+    const c = C.check('文件在 C:\\a\\b.png 里。', { lang: 'zh' }).map(x => x.id).join();
+    return [a === 'lang' && b === 0 && c === 'path_bare', '英文=' + a + '，正常=' + b + '，裸路径=' + c];
+  }, 'rulecheck.js 规则被改坏了；跑 node rulecheck.test.js 看哪条失败');
+
   const sum = { ok: R.filter(r => r.status === 'ok').length, warn: R.filter(r => r.status === 'warn').length, fail: R.filter(r => r.status === 'fail').length };
   return { at: new Date().toISOString(), claw: getClawVersion(), openclaw: hello && hello.server && hello.server.version, summary: sum, results: R };
 };

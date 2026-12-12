@@ -45,8 +45,8 @@ module.exports = function createNewBackend({ runtimeDir = process.env.CS_RUNTIME
     };
   }
   async function listSessions() {
-    const r = await call('sessions.list', { limit: 500 });
-    return (r.sessions || []).filter(s => !s.archived).map(mapSession).sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
+    const r = { sessions: [] }; for (let off = 0, i = 0; i < 40; i++) { const p = await call('sessions.list', { limit: 500, offset: off, archived: 'all' }); r.sessions.push(...(p.sessions || [])); if (!p.hasMore || p.nextOffset == null || p.nextOffset <= off) break; off = p.nextOffset; } // paged: gateway caps each page
+    return (r.sessions || []).filter(s => !/:subagent:/.test(s.key)).map(s => Object.assign(mapSession(s), { archived: !!s.archived })).sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
   }
   async function transcript(key) {
     const r = await call('chat.history', { sessionKey: key, limit: 500 }, 30000);
@@ -80,7 +80,10 @@ module.exports = function createNewBackend({ runtimeDir = process.env.CS_RUNTIME
   async function send({ key, message, attachments }) {
     const p = { sessionKey: key, message, idempotencyKey: 'cs-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) };
     if (attachments && attachments.length) p.attachments = attachments;
-    return call('chat.send', p, 120000);
+    try { return await call('chat.send', p, 120000); }
+    catch (e) { // imported/idle sessions get auto-archived (cold); unarchive once and retry
+      if (!/archiv|cold|TRANSCRIPT_COLD/i.test(e.message || '')) throw e;
+      const d = await call('sessions.describe', { key }, 30000); const sid = (d.session || d).sessionId; await call('sessions.patch', { key, archived: false, expectedSessionId: sid }, 60000); return call('chat.send', p, 120000); }
   }
   async function abort(key) { return call('chat.abort', { sessionKey: key }); }
 

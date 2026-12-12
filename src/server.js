@@ -5,6 +5,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const gw = require('./gw');
 const newBackend = require('./backend-new')();
+const ocUpd = require('./oc-update')();
 const memHealth = require('./memhealth');
 const perf = require('./perf');   // 官方最新 OpenClaw（可选后端）
 const C = require('./config');
@@ -515,8 +516,8 @@ function hookApprovals() {
 const listApprovals = () => { const now = Date.now(); for (const [k, a] of approvals) if (a.expiresAtMs && a.expiresAtMs < now - 5000) approvals.delete(k); return [...approvals.values()]; };
 
 // ---- 记忆文件：只允许 workspace 下的 .md ----
-function memFiles() {
-  const out = [], W = WORKSPACE;
+function memFiles(W = WORKSPACE) {
+  const out = [];
   const add = (group, rel) => { const p = path.join(W, rel); try { const st = fs.statSync(p); if (st.isFile()) out.push({ group, rel: rel.split(path.sep).join('/'), size: st.size, updatedAt: st.mtimeMs }); } catch {} };
   for (const f of ['MEMORY.md', 'USER.md', 'SOUL.md', 'IDENTITY.md', 'TOOLS.md', 'HEARTBEAT.md', 'AGENTS.md']) add(f === 'MEMORY.md' || f === 'USER.md' ? '长期记忆' : '核心设定', f);
   try { for (const f of fs.readdirSync(path.join(W, 'memory', 'topics')).filter(f => f.endsWith('.md')).sort()) add('主题记忆', path.join('memory', 'topics', f)); } catch {}
@@ -550,6 +551,44 @@ function parseGwLine(l) {
 function tailFile(p, n) { try { const st = fs.statSync(p), len = Math.min(st.size, 300000), b = Buffer.alloc(len), fd = fs.openSync(p, 'r'); fs.readSync(fd, b, 0, len, st.size - len); fs.closeSync(fd);
   return b.toString('utf8').split(/\r?\n/).filter(Boolean).slice(-n).map(l => { const m = l.match(/^\[?(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d)\]?\s*(.*)$/); const msg = m ? m[2] : l; return { t: m ? m[1] : '', lvl: /error|fail|exception/i.test(msg) ? 'ERROR' : /warn/i.test(msg) ? 'WARN' : 'INFO', src: '', msg: redactLog(msg) }; }); } catch { return []; } }
 
+
+// ---------- 翻译单条回复（Gemini Flash-Lite，经 Genspark 代理；结果缓存在内存 + 磁盘） ----------
+const TR_FILE = path.join(__dirname, 'translate_cache.json');
+let trCache = null;
+function trLoad() { if (!trCache) { try { trCache = new Map(Object.entries(JSON.parse(fs.readFileSync(TR_FILE, 'utf8')))); } catch { trCache = new Map(); } } return trCache; }
+let trSaveT = null;
+function trSave() { clearTimeout(trSaveT); trSaveT = setTimeout(() => { try { const m = trLoad(); while (m.size > 500) m.delete(m.keys().next().value); fs.writeFileSync(TR_FILE + '.tmp', JSON.stringify(Object.fromEntries(m))); fs.renameSync(TR_FILE + '.tmp', TR_FILE); } catch (e) { console.log('translate cache save failed:', e.message); } }, 1000); }
+function trProvider() {
+  const c = JSON.parse(fs.readFileSync(path.join(STATE, 'openclaw.json'), 'utf8'));
+  const p = c.models && c.models.providers && c.models.providers['genspark-gemini-proxy'];
+  if (!p || !p.apiKey) throw new Error('没有找到 genspark-gemini-proxy 配置，无法翻译');
+  return p;
+}
+// server.js 启动后才从 openclaw.json 注入 HTTPS_PROXY，fetch 默认不走代理（直连会 403）→ 首次翻译前打开全局代理
+let trProxyOn = false;
+function trProxy() { if (trProxyOn) return; trProxyOn = true; try { if ((process.env.HTTPS_PROXY || process.env.https_proxy) && typeof http.setGlobalProxyFromEnv === 'function') http.setGlobalProxyFromEnv(); } catch (e) { console.log('proxy setup failed:', e.message); } }
+const TR_MODEL = 'gemini-3.1-flash-lite-preview';
+async function translateText(text, to) {
+  trProxy();
+  const key = require('crypto').createHash('sha256').update(to + '\0' + text).digest('hex');
+  const m = trLoad(); if (m.has(key)) { const v = m.get(key); m.delete(key); m.set(key, v); return { text: v, cached: true }; }
+  const p = trProvider();
+  const lang = to === 'zh' ? '简体中文' : 'English';
+  const prompt = 'Translate the following Markdown message into ' + lang + '.\nRules: output ONLY the translation; keep Markdown structure exactly (headings, lists, tables, bold); do NOT translate or change anything inside code blocks or inline code, file paths, URLs, commands, numbers, or proper names of tools/products; keep emoji.\n\n<<<MESSAGE\n' + text + '\nMESSAGE>>>';
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 90000);
+  try {
+    const r = await fetch(p.baseUrl.replace(/\/$/, '') + '/models/' + TR_MODEL + ':generateContent', { method: 'POST', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': p.apiKey },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1 } }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('翻译服务返回 ' + r.status + (j.detail ? '：' + String(j.detail).slice(0, 120) : ''));
+    let out = ((j.candidates || [])[0] || {}).content; out = out && (out.parts || []).map(x => x.text || '').join('').trim();
+    if (!out) throw new Error('翻译结果为空');
+    out = out.replace(/^<<<MESSAGE\n?/, '').replace(/\n?MESSAGE>>>$/, '').trim();
+    m.set(key, out); trSave(); return { text: out, cached: false, usage: j.usageMetadata || null };
+  } finally { clearTimeout(tm); }
+}
+
 // ---------- HTTP ----------
 function send(res, code, body, type) {
   res.writeHead(code, { 'Content-Type': type || 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -559,7 +598,7 @@ function readBody(req) { return new Promise((r, j) => { const ch = []; req.on('d
 const safeName = n => String(n || 'file').replace(/[\\/:*?"<>|\r\n]/g, '_').slice(-120);
 
 // ---- 前端版本号：index.html + secretscan.js 的内容哈希（mtime 变了才重算）----
-const FRONT_FILES = ['index.html', 'secretscan.js'];
+const FRONT_FILES = ['index.html', 'secretscan.js', 'rulecheck.js'];
 let frontBuild = { key: '', hash: '' };
 function frontHash() {
   const key = FRONT_FILES.map(f => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
@@ -567,6 +606,13 @@ function frontHash() {
   return frontBuild.hash;
 }
 const routes = {
+  'POST /api/translate': async (u, res, req) => {
+    const { text, to } = JSON.parse(await readBody(req) || '{}');
+    if (!text || typeof text !== 'string') return send(res, 400, { error: '没有要翻译的内容' });
+    if (text.length > 60000) return send(res, 400, { error: '消息太长（超过 6 万字符），暂不支持翻译' });
+    if (!['zh', 'en'].includes(to)) return send(res, 400, { error: '目标语言只能是 zh 或 en' });
+    send(res, 200, await translateText(text, to));
+  },
   'GET /api/ping': (u, res) => send(res, 200, { ok: true, build: frontHash(), pid: process.pid, node: process.version, electron: !!process.versions.electron, up: process.uptime() }),
   'GET /': (u, res) => send(res, 200, fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('<head>', '<head><meta name="cs-build" content="' + frontHash() + '">'), 'text/html; charset=utf-8'),
   'GET /api/sessions': (u, res) => send(res, 200, listSessions()),
@@ -677,6 +723,10 @@ const routes = {
     }, 500);
   },
   'GET /api/claw-update/status': (u, res) => send(res, 200, getClawUpdate()),
+  // ---- 官方 OpenClaw（独立运行时）新版本：检查 / 升级 / 重启 Claw Studio ----
+  'GET /api/oc-update': async (u, res) => { try { send(res, 200, await ocUpd.check(u.searchParams.get('force') === '1')); } catch (e) { send(res, 500, { error: e.message }); } },
+  'POST /api/oc-update': async (u, res) => { try { const c = await ocUpd.check(true); if (!c.available) return send(res, 400, { error: '已经是最新版 ' + c.current }); send(res, 200, ocUpd.start(c.latest)); } catch (e) { send(res, 409, { error: e.message }); } },
+  'POST /api/relaunch': (u, res) => { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 300); },   // supervise.js 2 秒内拉起新进程（会重新加载新版连接器）
   'GET /api/workspace': (u, res) => {
     const d = readWs(); const sk = u.searchParams.get('key');
     if (sk !== null) { const m = loadMeta()[sk] || {}; d.path = m.workspace || null; }   // 按会话：没有 key 记录 = 未设置
@@ -822,8 +872,199 @@ const routes = {
 };
 
 applyClawEnv(CLAW_EXE);
+
+// ===== 2026-12-12 parity helpers for the "new" backend =====
+const NEW_RT = process.env.CS_RUNTIME || 'D:\\claw-runtime';
+function NEW_WS() { try { const c = JSON.parse(fs.readFileSync(path.join(NEW_RT, 'state', 'openclaw.json'), 'utf8')); return (c.agents && c.agents.defaults && c.agents.defaults.workspace) || path.join(NEW_RT, 'workspace'); } catch { return path.join(NEW_RT, 'workspace'); } }
+function newMemPath(rel) { const W = NEW_WS(), p = path.resolve(W, String(rel || ''));
+  if (!p.toLowerCase().startsWith(path.resolve(W).toLowerCase() + path.sep) || !p.toLowerCase().endsWith('.md')) throw new Error('只允许编辑工作区内的 .md 文件'); return p; }
+async function newHistory(key, limit = 500) { try { return (await newBackend.call('chat.history', { sessionKey: key, limit }, 60000)).messages || []; } catch { return []; } }
+async function newTurns(key, sinceMs) {
+  const out = []; let prev = null, sinceUser = true;
+  for (const m of await newHistory(key)) {
+    if (m.role === 'user') { sinceUser = true; continue; }
+    if (m.role !== 'assistant' || !m.usage) continue;
+    const end = typeof m.timestamp === 'number' ? m.timestamp : Date.parse(m.timestamp) || 0;
+    const uu = m.usage, inp = uu.input || 0, cr = uu.cacheRead || 0, cw = uu.cacheWrite || 0, ctx = inp + cr + cw;
+    if (sinceMs && end < sinceMs) { prev = { end, ctx, model: m.model }; continue; }
+    const t = { at: end, start: end, model: m.model || '', input: inp, cacheRead: cr, cacheWrite: cw, output: uu.output || 0, dur: 0,
+      hit: ctx ? cr / ctx : 0, gapMin: prev ? (end - prev.end) / 60e3 : null, firstOfRun: sinceUser, modelChanged: !!(prev && prev.model && m.model && prev.model !== m.model) };
+    t.cold = !!(prev && prev.ctx > 5000 && cr < 0.3 * prev.ctx); out.push(t); prev = { end, ctx, model: m.model }; sinceUser = false;
+  }
+  return out;
+}
+async function newBg(hours) {
+  const since = Date.now() - hours * 3600e3, out = [];
+  const l = await newBackend.call('sessions.list', { limit: 500, archived: 'all', activeMinutes: Math.ceil(hours * 60) }, 60000).catch(() => ({ sessions: [] }));
+  const textOf = m => Array.isArray(m.content) ? m.content.filter(c => c.type === 'text').map(c => c.text).join('\n') : String(m.content || '');
+  for (const s of (l.sessions || []).slice(0, 40)) {
+    const byId = {}, bySess = {}, items = [];
+    for (const m of await newHistory(s.key)) {
+      if (m.role === 'assistant' && Array.isArray(m.content)) for (const x of m.content) if (x.type === 'toolCall' || x.type === 'tool_use') byId[x.id] = { name: x.name, args: x.arguments || x.input || {}, ts: m.timestamp };
+      if (m.role === 'toolResult') { const call = byId[m.toolCallId] || { name: m.toolName, args: {} }; const d = m.details || {}, txt = textOf(m);
+        if (call.name === 'exec' && d.status === 'running' && d.sessionId && d.pid) { const it = { key: s.key, session: String(d.sessionId), pid: +d.pid, command: String(call.args.command || '').slice(0, 400), startedAt: +d.startedAt || +m.timestamp || 0, exited: null }; items.push(it); bySess[it.session] = it; }
+        if (call.name === 'process') { const it = bySess[call.args.sessionId]; if (it) { const x = txt.match(/exited with code (-?\d+)/); if (x) it.exited = +x[1]; if (/No (?:active |running )?session found|Unknown session/i.test(txt)) it.exited = it.exited ?? 'gone'; if (call.args.action === 'kill') it.exited = it.exited ?? 'killed'; } } }
+      if (m.role === 'user' || m.role === 'system') { const t = textOf(m), re = /Exec (?:completed|failed) \(([\w-]{1,16}), (?:code (-?\d+)|signal \w+)/g; let x;
+        while ((x = re.exec(t))) for (const it of items) if (it.exited == null && it.session.startsWith(x[1])) it.exited = x[2] != null ? +x[2] : 'signal'; }
+    }
+    for (const it of items) if (it.startedAt >= since) out.push(it);
+  }
+  const cand = out.filter(it => it.exited == null && pidAlive(it.pid)); const starts = pidStartTimes([...new Set(cand.map(it => it.pid))]);
+  for (const it of out) { if (it.exited != null || !cand.includes(it)) { it.running = false; continue; } const ct = starts[it.pid]; it.running = ct === undefined ? true : (ct !== null && ct <= it.startedAt + 5000); if (!it.running && ct) it.pidReused = true; }
+  return out.sort((a, b) => b.running - a.running || b.startedAt - a.startedAt);
+}
+// Windows user env vars set after this server started (setx) are not in process.env: read HKCU\Environment (reg.exe, hidden).
+function userEnv(name) { if (process.env[name]) return process.env[name];
+  try { const out = require('child_process').execFileSync('reg.exe', ['query', 'HKCU\\Environment', '/v', name], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+    const m = out.match(new RegExp(name + '\\s+REG_\\w+\\s+(.+)')); return m ? m[1].trim() : ''; } catch { return ''; } }
+async function translateTextDS(text, to) {
+  trProxy();
+  const key = require('crypto').createHash('sha256').update('ds\0' + to + '\0' + text).digest('hex');
+  const m = trLoad(); if (m.has(key)) { const v = m.get(key); m.delete(key); m.set(key, v); return { text: v, cached: true }; }
+  const apiKey = userEnv('DEEPSEEK_API_KEY'); if (!apiKey) throw new Error('没有找到 DEEPSEEK_API_KEY（Windows 用户环境变量），无法翻译');
+  const lang = to === 'zh' ? '简体中文' : 'English';
+  const prompt = 'Translate the following Markdown message into ' + lang + '.\nRules: output ONLY the translation; keep Markdown structure exactly (headings, lists, tables, bold); do NOT translate or change anything inside code blocks or inline code, file paths, URLs, commands, numbers, or proper names of tools/products; keep emoji.\n\n<<<MESSAGE\n' + text + '\nMESSAGE>>>';
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 90000);
+  try {
+    const r = await fetch('https://api.deepseek.com/chat/completions', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
+      body: JSON.stringify({ model: 'deepseek-flash', temperature: 0.1, messages: [{ role: 'user', content: prompt }] }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('DeepSeek 翻译返回 ' + r.status + (j.error && j.error.message ? '：' + String(j.error.message).slice(0, 120) : ''));
+    const out = (((j.choices || [])[0] || {}).message || {}).content; if (!out || !out.trim()) throw new Error('翻译结果为空');
+    m.set(key, out.trim()); trSave(); return { text: out.trim(), cached: false, provider: 'deepseek' };
+  } finally { clearTimeout(tm); }
+}
 // ---------- 官方 OpenClaw 后端路由（只覆盖与网关相关的接口；本地文件类接口仍复用原实现）----------
 const newRoutes = {
+  // ===== 2026-12-12 parity: these used to fall through to the Genspark handlers (wrong data / wrong gateway) =====
+  // 全文搜索 → 网关 sessions.search
+  'GET /api/search': async (u, res) => {
+    const q = (u.searchParams.get('q') || '').trim(); if (q.length < 2) return send(res, 200, []);
+    const results = []; // gateway caps limit at 25 per call; ask for more via offset when available
+    for (let off = 0, i = 0; i < 8; i++) { const r = await newBackend.call('sessions.search', Object.assign({ query: q, limit: 25 }, off ? { offset: off } : {}), 30000).catch(e => { if (off) return { results: [] }; throw e; });
+      const got = r.results || []; results.push(...got); if (got.length < 25 || !r.truncated && !r.hasMore && !r.nextOffset) break; off = r.nextOffset || off + 25; }
+    const by = {};
+    for (const x of results) { const k = x.sessionKey; if (!k || /:subagent:/.test(k)) continue; const o = by[k] || (by[k] = { key: k, hits: 0, snips: [] }); o.hits++;
+      if (o.snips.length < 3) o.snips.push({ role: x.role, ts: x.timestamp, text: String(x.snippet || '').replace(/^Sender[\s\S]*?```\s*\n\s*/, '').slice(0, 160) }); }
+    send(res, 200, Object.values(by).sort((a, b) => b.hits - a.hits));
+  },
+  // 每日用量 → 网关 usage.cost（独立后端的真实账单，含美元）
+  'GET /api/usage': async (u, res) => {
+    const days = Math.min(90, +u.searchParams.get('days') || 30);
+    const r = await newBackend.call('usage.cost', { days }, 30000); const by = {};
+    for (const d of r.daily || []) by[d.date] = { input: d.input || 0, output: d.output || 0, cache: (d.cacheRead || 0) + (d.cacheWrite || 0), calls: 0, models: {}, cost: d.totalCost || 0 };
+    const out = []; const now = new Date();
+    for (let i = days - 1; i >= 0; i--) { const d = new Date(now); d.setDate(d.getDate() - i); const k = dayKey(d); out.push(Object.assign({ date: k }, by[k] || { input: 0, output: 0, cache: 0, calls: 0, models: {}, cost: 0 })); }
+    send(res, 200, out);
+  },
+  // 缓存命中率 / 速度（单会话）→ 由 chat.history 里每条回复的 usage 计算
+  'GET /api/perf': async (u, res) => {
+    const key = u.searchParams.get('key'); const ttl = perf.calibrateTtl(SDIR);
+    if (!key) return send(res, 200, { ttl, session: null });
+    const turns = await newTurns(key);
+    send(res, 200, { ttl, session: perf.summarize(turns), last: turns[turns.length - 1] || null, reasons: [],
+      recent: turns.slice(-40).map(t => ({ at: t.at, hit: +t.hit.toFixed(3), cold: t.cold, in: t.input, cr: t.cacheRead, out: t.output, dur: t.dur, model: t.model, gap: t.gapMin == null ? null : +t.gapMin.toFixed(2) })) });
+  },
+  'GET /api/perf/models': async (u, res) => {
+    const days = Math.min(90, +(u.searchParams.get('days') || 7)), ck = 'npm' + days;
+    if (perfModelCache[ck] && Date.now() - perfModelCache[ck].t < 60e3) return send(res, 200, perfModelCache[ck].v);
+    const since = Date.now() - days * 864e5, by = {};
+    const l = await newBackend.call('sessions.list', { limit: 500, archived: 'all', activeMinutes: days * 1440 }, 60000);
+    for (const s of (l.sessions || []).slice(0, 40)) for (const t of await newTurns(s.key, since)) (by[t.model || '?'] = by[t.model || '?'] || []).push(t);
+    const v = { days, models: Object.entries(by).map(([model, ts]) => Object.assign({ model }, perf.summarize(ts))).sort((a, b) => b.calls - a.calls) };
+    perfModelCache[ck] = { t: Date.now(), v }; send(res, 200, v);
+  },
+  // 子任务 → 网关会话列表里的 :subagent: 行
+  'GET /api/subagents': async (u, res) => {
+    const parent = u.searchParams.get('parent') || '';
+    const l = await newBackend.call('sessions.list', { limit: 500, archived: 'all' }, 60000);
+    send(res, 200, (l.sessions || []).filter(s => /:subagent:/.test(s.key)).map(s => ({ key: s.key, label: s.label || s.displayName || '', parent: s.spawnedBy || s.parentSessionKey || '',
+      role: '', depth: 1, updatedAt: s.updatedAt || 0, tokens: s.totalTokens || 0, model: s.model || '',
+      status: s.hasActiveRun ? 'running' : s.abortedLastRun ? 'aborted' : s.status === 'error' ? 'error' : 'done', tool: '', startedAt: s.hasActiveRun ? (s.startedAt || null) : null, task: s.displayName || '', result: '', error: '' }))
+      .filter(s => !parent || s.parent === parent).sort((a, b) => (a.status === 'running' ? 0 : 1) - (b.status === 'running' ? 0 : 1) || b.updatedAt - a.updatedAt));
+  },
+  'POST /api/subagents/abort': async (u, res, req) => {
+    const { key } = JSON.parse(await readBody(req)); if (!String(key || '').includes(':subagent:')) return send(res, 400, { error: '只能停止子任务' });
+    await newBackend.call('chat.abort', { sessionKey: key }); send(res, 200, { ok: true });
+  },
+  // 执行审批：当前待审批列表
+  'GET /api/approvals': async (u, res) => { const r = await newBackend.call('exec.approval.list', {}, 20000); send(res, 200, Array.isArray(r) ? r : (r.approvals || r.items || [])); },
+  // 日志：网关日志读独立网关的
+  'GET /api/logs': async (u, res) => {
+    const src = u.searchParams.get('src') || 'gateway';
+    if (src !== 'gateway') return routes['GET /api/logs'](u, res);
+    const p = { limit: 400, maxBytes: 400000 }; const c = u.searchParams.get('cursor'); if (c) p.cursor = +c;
+    const r = await newBackend.call('logs.tail', p, 20000);
+    send(res, 200, { src, file: r.file, cursor: r.cursor, lines: (r.lines || []).map(parseGwLine) });
+  },
+  // 定时任务：运行记录 + 增删改跑（以前会改到 Genspark 的定时任务！）
+  'GET /api/cron/runs': async (u, res) => {
+    const r = await newBackend.call('cron.runs', { id: u.searchParams.get('id'), limit: 20 });
+    send(res, 200, (r.entries || []).map(e => ({ ts: e.ts, runAtMs: e.runAtMs, status: e.status, error: e.error || '', summary: e.summary || '', durationMs: e.durationMs, model: e.model || '', sessionKey: e.sessionKey || '' })));
+  },
+  'POST /api/cron': async (u, res, req) => {
+    const { action, id, job, patch } = JSON.parse(await readBody(req)); let r;
+    if (action === 'add') r = await newBackend.call('cron.add', job);
+    else if (action === 'update') r = await newBackend.call('cron.update', { id, patch });
+    else if (action === 'remove') r = await newBackend.call('cron.remove', { id });
+    else if (action === 'run') r = await newBackend.call('cron.run', { id, mode: 'force' });
+    else return send(res, 400, { error: 'bad action' });
+    send(res, 200, { ok: true, result: r });
+  },
+  // 改名 / 置顶 → 存进网关（sessions.patch label / pinned）
+  'POST /api/meta': async (u, res, req) => {
+    const { key, name, pinned } = JSON.parse(await readBody(req)); const p = { key };
+    if (name !== undefined) p.label = String(name).slice(0, 200); if (pinned !== undefined) p.pinned = !!pinned;
+    await newBackend.call('sessions.patch', p, 30000); send(res, 200, { ok: true });
+  },
+  // 记忆文件：独立后端自己的工作区
+  'GET /api/memory/list': (u, res) => send(res, 200, { workspace: NEW_WS(), files: memFiles(NEW_WS()) }),
+  'GET /api/memory/health': (u, res) => send(res, 200, memHealth(NEW_WS(), null)),
+  'GET /api/memory/file': (u, res) => { const p = newMemPath(u.searchParams.get('rel')); const st = fs.statSync(p); send(res, 200, { rel: u.searchParams.get('rel'), content: fs.readFileSync(p, 'utf8'), updatedAt: st.mtimeMs, path: p }); },
+  'POST /api/memory/file': async (u, res, req) => {
+    const { rel, content, baseUpdatedAt } = JSON.parse(await readBody(req)); const p = newMemPath(rel); const st = fs.statSync(p);
+    if (baseUpdatedAt && Math.abs(st.mtimeMs - baseUpdatedAt) > 1) return send(res, 409, { error: '这个文件在你打开之后被修改过，请重新加载后再改' });
+    const bdir = path.join(STUDIO_DATA, 'memory-backups-new'); fs.mkdirSync(bdir, { recursive: true });
+    fs.copyFileSync(p, path.join(bdir, String(rel).replace(/[\\/]/g, '__') + '.' + new Date().toISOString().replace(/[:.]/g, '-') + '.bak'));
+    fs.writeFileSync(p, content, 'utf8'); send(res, 200, { ok: true, updatedAt: fs.statSync(p).mtimeMs });
+  },
+  'GET /api/memory/search': (u, res) => {
+    const q = (u.searchParams.get('q') || '').trim().toLowerCase(); if (q.length < 2) return send(res, 200, []); const W = NEW_WS(), out = [];
+    for (const f of memFiles(W)) { let lines; try { lines = fs.readFileSync(path.join(W, f.rel), 'utf8').split(/\r?\n/); } catch { continue; }
+      const hits = []; lines.forEach((l, i) => { if (l.toLowerCase().includes(q) && hits.length < 5) hits.push({ line: i + 1, text: l.trim().slice(0, 200) }); });
+      if (hits.length) out.push({ rel: f.rel, group: f.group, hits }); }
+    send(res, 200, out);
+  },
+  // 工作区：官方 OpenClaw 只能在“新建对话”时指定（sessions.create cwd）；不写 Genspark 的 workspace-folder.json
+  'GET /api/workspace': async (u, res) => {
+    const sk = u.searchParams.get('key'); let p = null;
+    if (sk) { try { const d = await newBackend.call('sessions.describe', { key: sk }, 20000); const s = d.session || d; p = s.spawnedCwd || s.workspaceDir || null; } catch {} }
+    send(res, 200, { path: p, exists: p ? fs.existsSync(p) : null, recent: (readWs().recentFolders || []).map(r => ({ path: r.path, lastUsed: r.lastUsed, exists: fs.existsSync(r.path) })), newBackendNote: '官方 OpenClaw：工作区只能在新建对话时设定' });
+  },
+  'POST /api/workspace': async (u, res, req) => {
+    let { path: p, pick, key: sk } = JSON.parse(await readBody(req) || '{}');
+    if (sk) return send(res, 400, { error: '官方 OpenClaw 只能在新建对话时指定工作区：请点「新对话」后再选文件夹' });
+    if (pick) { p = await pickFolder(null); if (!p) return send(res, 200, { cancelled: true }); }
+    if (p) { p = path.resolve(p); if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) return send(res, 400, { error: '文件夹不存在：' + p }); }
+    send(res, 200, { ok: true, path: p || null });
+  },
+  // 后台任务：扫描近 N 小时会话里还在运行的后台 exec
+  'GET /api/bg': async (u, res) => {
+    const hours = Math.min(168, +u.searchParams.get('hours') || 24); send(res, 200, { runs: [], procs: await newBg(hours) });
+  },
+  'POST /api/bg/kill': async (u, res, req) => {
+    const { pid, key, session } = JSON.parse(await readBody(req));
+    const it = (await newBg(168)).find(x => x.pid === +pid && x.key === key && x.session === session);
+    if (!it) return send(res, 404, { error: '没有找到这个后台任务' }); if (!it.running) return send(res, 400, { error: '它已经结束了' });
+    require('child_process').execFile('taskkill.exe', ['/PID', String(it.pid), '/T', '/F'], { windowsHide: true }, (err, out, er) => send(res, err ? 500 : 200, err ? { error: (er || err.message).toString().trim() } : { ok: true }));
+  },
+  // 翻译：不再用 Genspark 的 Gemini 代理，改用你自己的 DeepSeek key
+  'POST /api/translate': async (u, res, req) => {
+    const { text, to } = JSON.parse(await readBody(req) || '{}');
+    if (!text || typeof text !== 'string') return send(res, 400, { error: '没有要翻译的内容' });
+    if (text.length > 60000) return send(res, 400, { error: '消息太长（超过 6 万字符），暂不支持翻译' });
+    if (!['zh', 'en'].includes(to)) return send(res, 400, { error: '目标语言只能是 zh 或 en' });
+    send(res, 200, await translateTextDS(text, to));
+  },
   'GET /api/backends': async (u, res) => { let oc = null; try { const h = await gw.connect(); oc = h.server && h.server.version; } catch {} send(res, 200, { genspark: { openclaw: oc, gsk: gskVersions().bundled }, new: await newBackend.status() }); },
   'GET /api/sessions': async (u, res) => send(res, 200, await newBackend.listSessions()),
   'GET /api/transcript': async (u, res) => send(res, 200, await newBackend.transcript(u.searchParams.get('key'))),
@@ -832,16 +1073,15 @@ const newRoutes = {
   'POST /api/abort': async (u, res, req) => { const { key } = JSON.parse(await readBody(req)); await newBackend.abort(key); send(res, 200, { ok: true }); },
   'GET /api/skills': async (u, res) => { const s = await newBackend.call('skills.status', {}); send(res, 200, (s.skills || []).filter(k => k.eligible && !k.disabled).map(k => ({ name: k.name, description: k.description }))); },
   'GET /api/cron': async (u, res) => send(res, 200, await newBackend.call('cron.list', { includeDisabled: true })),
-  'GET /api/subagents': async (u, res) => send(res, 200, []),
-  'GET /api/approvals': async (u, res) => send(res, 200, []),
   'POST /api/approvals/resolve': async (u, res, req) => { const { id, decision } = JSON.parse(await readBody(req)); await newBackend.call('exec.approval.resolve', { id, decision }); send(res, 200, { ok: true }); },
   'GET /api/ctxcost': async (u, res) => { let last = null; try { const h = await newBackend.call('chat.history', { sessionKey: u.searchParams.get('key'), limit: 40 }, 20000); for (const m of h.messages || []) if (m.role === 'assistant' && m.usage) last = Object.assign({}, m.usage, { at: m.timestamp || 0, model: m.model || '' }); } catch {} send(res, 200, { report: null, last }); },
   'GET /api/info': async (u, res) => { const st = await newBackend.status(); send(res, 200, { claw: getClawVersion(), openclaw: st.server || st.openclaw, update: null, clawUpdate: getClawUpdate(), credit: getCredit(), gsk: { current: st.gsk, latest: gskVersions().latest }, backend: 'new', backendState: st.state, backendError: st.error }); },
   'POST /api/send': async (u, res, req) => {
-    let { key, message, files, model } = JSON.parse(await readBody(req));
+    const body = JSON.parse(await readBody(req)); let { key, message, files, model } = body; const isNewKey = !key;
     files = Array.isArray(files) ? files.slice(0, 20) : [];
     if ((!message || !message.trim()) && !files.length) return send(res, 400, { error: '消息为空' });
     if (!key) key = 'agent:main:studio-' + Date.now();
+    if (isNewKey && body.workspace && fs.existsSync(body.workspace)) { try { await newBackend.call('sessions.create', { key, cwd: body.workspace }, 30000); } catch (e) { console.log('new-backend cwd create failed:', e.message); } }
     if (model) { try { await newBackend.setModel(key, model); } catch {} }
     fs.mkdirSync(UPLOADS, { recursive: true });
     const saved = [], attachments = [];
@@ -873,6 +1113,7 @@ http.createServer(async (req, res) => {
     const ct = { png: 'image/png', ico: 'image/x-icon', json: 'application/manifest+json' }[u.pathname.split('.').pop()];
     try { res.writeHead(200, { 'Content-Type': ct, 'Cache-Control': 'max-age=86400' }); return res.end(fs.readFileSync(fp)); } catch { return send(res, 404, { error: 'not found' }); }
   }
+  if (req.method === 'GET' && u.pathname === '/rulecheck.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(path.join(__dirname, 'rulecheck.js'))); }
   if (req.method === 'GET' && u.pathname === '/secretscan.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(path.join(__dirname, 'secretscan.js'))); }
   if (req.method === 'GET' && u.pathname === '/favicon.ico') { try { res.writeHead(200, { 'Content-Type': 'image/x-icon' }); return res.end(fs.readFileSync(path.join(__dirname, 'app', 'icon.ico'))); } catch {} }
   // 后端切换：请求带 backend=new（查询参数或 x-cs-backend 头）时走官方 OpenClaw 适配层

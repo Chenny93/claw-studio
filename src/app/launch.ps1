@@ -68,6 +68,13 @@ if (-not (PortUp $GwPort)) {
   L "gateway up after $([int]$sw.Elapsed.TotalSeconds)s"
 }
 
+# ---------- 1b. Independent OpenClaw gateway (D:\claw-runtime, port 28816) - start hidden, don't wait ----------
+$IndepGw = if ($env:CLAW_INDEP_GW_SCRIPT) { $env:CLAW_INDEP_GW_SCRIPT } else { 'D:\claw-runtime\run-gateway.ps1' }
+if ((Test-Path $IndepGw) -and -not (PortUp 28816)) {
+  Start-Process -FilePath "$env:SystemRoot\System32\conhost.exe" -ArgumentList '--headless',"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe",'-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$IndepGw`"" -WindowStyle Hidden   # conhost --headless: no console flash
+  L "started independent gateway: $IndepGw"
+}
+
 # ---------- 2. Claw Studio 服务 ----------
 if (-not (PortUp $UiPort)) {
   Show-Splash '正在启动 Claw Studio 服务…'

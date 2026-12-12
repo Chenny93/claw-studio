@@ -115,6 +115,7 @@ body.be-new #info{border-color:#10b981;box-shadow:0 0 0 1px #10b98155}
 #rawbtn.on{border-color:var(--acc);color:var(--acc)}
 #cachet{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--mut);padding:0 6px;white-space:nowrap;cursor:help}
 .pf{display:inline-flex;gap:10px;margin-top:6px;font-size:11.5px;line-height:1.6;font-variant-numeric:tabular-nums;color:var(--fg2);opacity:.8;cursor:help;flex-wrap:wrap}.m:hover .pf{opacity:1}.pf .c{color:var(--bad);font-weight:600}.pf .g{color:#15803d}[data-theme=dark] .pf .g{color:#34d399}
+.rc{margin-top:12px;border-left:3px solid #f59e0b;background:rgba(245,158,11,.07);border-radius:0 8px 8px 0;padding:8px 12px;font-size:13px;line-height:1.5;max-width:100%}.rc.b{border-left-color:#ef4444;background:rgba(239,68,68,.05)}.rc .rh{display:flex;align-items:center;gap:6px}.rc .rh b{font-weight:600;color:#b45309;flex:1;min-width:0}[data-theme=dark] .rc .rh b{color:#fbbf24}.rc .ri{margin-top:3px;color:var(--fg2)}.rc .ri .t{display:inline-block;font-size:11px;line-height:16px;padding:0 5px;margin-right:6px;border-radius:4px;background:rgba(245,158,11,.18);color:#92400e;vertical-align:1px}[data-theme=dark] .rc .ri .t{color:#fcd34d}.rc .ri .k{font-weight:600;color:var(--fg)}.rc .ri .k::after{content:" · ";font-weight:400;color:var(--fg2)}.rc .ri .d{word-break:break-all}.rc button{flex:none;font:inherit;font-size:12px;height:24px;padding:0 9px;border-radius:6px;border:1px solid rgba(245,158,11,.55);background:transparent;color:#b45309;cursor:pointer}[data-theme=dark] .rc button{color:#fbbf24}.rc button:hover{background:rgba(245,158,11,.12)}.rc .x,.rc .g{border-color:transparent;color:var(--fg2);padding:0 5px}
 .pfx{margin-top:12px;padding-top:12px;border-top:1px solid var(--bd2);font-size:12px}
 .pfx .spark{display:flex;align-items:flex-end;gap:2px;height:30px;margin:6px 0 2px}.pfx .spark i{flex:1;min-width:3px;border-radius:2px 2px 0 0;background:#10b981}.pfx .spark i.c{background:var(--bad)}
 .pfx details{margin-top:8px}.pfx details summary{cursor:pointer;color:var(--fg2)}.pfx table{width:100%;border-collapse:collapse;margin-top:6px;font-variant-numeric:tabular-nums}.pfx td,.pfx th{padding:2px 4px;text-align:right;font-weight:400;color:var(--fg2)}.pfx th{color:var(--fg2);font-size:11px;border-bottom:1px solid var(--bd2)}.pfx td:first-child,.pfx th:first-child{text-align:left}
@@ -490,6 +491,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 .frm input:focus,.frm select:focus,.frm textarea:focus{border-color:var(--acc)}
 .pbtn{height:36px;padding:0 18px;border:none;border-radius:10px;background:var(--ubg);color:#fff;font-weight:600;box-shadow:0 4px 12px rgba(99,102,241,.3)}
 .hint{font-size:12px;color:var(--mut)}
+#ocupd{position:fixed;right:22px;top:72px;width:340px;background:var(--panel);border:1px solid var(--bd);border-radius:16px;box-shadow:var(--shadow2);padding:16px 18px;z-index:46;display:none;animation:in .3s}#ocupd .uh{display:flex;align-items:center;gap:10px;margin-bottom:6px}#ocupd .uh .logo{width:34px;height:34px;font-size:17px;border-radius:10px;display:flex;align-items:center;justify-content:center}#ocupd p{font-size:12.5px;line-height:1.6;margin:6px 0 12px;color:var(--mut)}#ocupd .ua{display:flex;justify-content:flex-end;gap:8px}#ocupd .x{position:absolute;right:10px;top:10px}
 #upd{position:fixed;right:22px;top:72px;width:340px;background:var(--panel);border:1px solid var(--bd);border-radius:16px;box-shadow:var(--shadow2);padding:16px 18px;z-index:45;display:none;animation:in .3s}
 #upd .uh{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 #upd .uh .logo{width:34px;height:34px;font-size:17px;border-radius:10px}
@@ -584,7 +586,11 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 <div id="newbuild"><span>🆕 Claw Studio 已更新</span><span class="sub">刷新后才能用上新功能，输入框里的草稿会保留</span><button id="nbgo">立即刷新</button><button id="nbx" class="x" title="稍后（本次不再提示这一版）">✕</button></div>
 <div id="offline"><span class="dot"></span><span id="offt">与 Claw Studio 后台的连接断开了，正在重连…</span><button id="offr">重新加载</button></div>
 <div id="stban"><span id="stbt"></span><button class="tb on" id="stbo">查看</button><button class="ib" id="stbx">✕</button></div>
-<div id="upd"><button class="ib x" id="updx" title="稍后提醒">✕</button>
+<div id="ocupd"><button class="ib x" id="ocupdx" title="稍后提醒">✕</button>
+    <div class="uh"><div class="logo">🦞</div><div><b>官方 OpenClaw 有新版本</b><small id="ocupdv"></small></div></div>
+    <p id="ocupdp">升级只影响「新」后端（独立 OpenClaw，D:\claw-runtime），Genspark Claw 不受影响。升级前自动备份；任何一步失败都会自动回滚到旧版。</p>
+    <div class="ua"><button class="sec" id="ocupdlater">稍后</button><button class="pbtn" id="ocupdgo">升级</button></div></div>
+  <div id="upd"><button class="ib x" id="updx" title="稍后提醒">✕</button>
   <div class="uh"><div class="logo">🦞</div><div><b>Genspark Claw 有新版本</b><small id="updv"></small></div></div>
   <p id="updp"></p>
   <div class="ua"><button class="sec" id="updlater">稍后</button><button class="pbtn" id="updgo">立即升级</button></div></div>
@@ -649,6 +655,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
   </div>
 </div></div>
 <script src="/secretscan.js"></script>
+<script src="/rulecheck.js"></script>
 <script>
 // ---------- 基础 ----------
 let all=[],filter='all',selKey=null,newMode=false,es=null,runId=null,liveEl=null;
@@ -776,8 +783,8 @@ function toolGroup(tools){
 function setRawView(v){rawView=v;localStorage.setItem('cs.rawView',v?'1':'0');document.querySelectorAll('#msgs details.tg').forEach(g=>g.open=v);const b=$('#rawbtn');if(b){b.classList.toggle('on',v);b.title=(v?'原始视图：已展开全部工具调用':'简洁视图：工具调用已折叠')+'（Ctrl+O 切换）';}toast(v?'原始视图：展开全部工具调用':'简洁视图：工具调用已折叠');}
 function bubble(role,text,ts,images,q,files,tools){
   const d=document.createElement('div');const last=$('#msgs').lastElementChild;d.className='m '+role+(last&&last.classList.contains(role)&&last.classList.contains('m')?' cont':'');
-  d._raw=text||'';d._ts=ts||Date.now();
-  d.innerHTML='<div class="av">🦞</div><div class="bd"><div class="r"><b>'+(role==='user'?'你':'Claw')+'</b><span class="ts">'+fmtS(d._ts)+'</span></div><div class="tx"></div><div class="ops"><button data-op="copy" title="复制这条消息">⧉ 复制</button><button data-op="quote" title="引用这条消息">❝ 引用</button>'+(role==='user'?'<button data-op="edit" title="修改这条消息">✎ 修改</button>':'')+'</div></div>';
+  d._raw=text||'';d._ts=ts||Date.now();d._tools=tools||null;
+  d.innerHTML='<div class="av">🦞</div><div class="bd"><div class="r"><b>'+(role==='user'?'你':'Claw')+'</b><span class="ts">'+fmtS(d._ts)+'</span></div><div class="tx"></div><div class="ops"><button data-op="copy" title="复制这条消息">⧉ 复制</button><button data-op="quote" title="引用这条消息">❝ 引用</button>'+(role==='assistant'?'<button data-op="tr" title="翻译这条回复（中⇄英，结果会缓存）">🌐 翻译</button>':'')+(role==='user'?'<button data-op="edit" title="修改这条消息">✎ 修改</button>':'')+'</div></div>';
   const tx=d.querySelector('.tx');
   if(tools&&tools.length)d.querySelector('.bd').insertBefore(toolGroup(tools),tx);
   if(!text&&tools&&tools.length){tx.remove();d.querySelector('.ops').remove();}
@@ -809,7 +816,8 @@ function renderQ(){
 }
 $('#qbar').onclick=e=>{const b=e.target.closest('[data-x]');if(!b)return;if(b.dataset.x==='edit'){editing=null;$('#inp').value='';autosize();if(runId)setBusy(runId);}if(b.dataset.x==='quote')quote=null;renderQ();syncSend();};
 function doOp(op,m,btn){
-  const raw=m._raw||m.querySelector('.tx').innerText;
+  const raw=(m._trOn&&m._tr)||m._raw||m.querySelector('.tx').innerText;
+  if(op==='tr')return trToggle(m,btn);
   if(op==='copy'){
     const done=()=>{btn.textContent='✓ 已复制';setTimeout(()=>btn.textContent='⧉ 复制',1300);};
     (navigator.clipboard?navigator.clipboard.writeText(stripQ(raw)):Promise.reject()).then(done,()=>{const ta=document.createElement('textarea');ta.value=stripQ(raw);document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();done();});
@@ -821,6 +829,20 @@ function doOp(op,m,btn){
     if(runId){$('#sendb').innerHTML=ICON_SEND;$('#sendb').classList.remove('stop');$('#sendb').title='发送修改';}
     syncSend();
   }
+}
+// 翻译 / 显示原文：中文为主 → 英文，否则 → 中文；译文存在元素上，切回原文不再请求
+function trTarget(t){const s=(t||'').replace(/```[\s\S]*?```/g,'');const zh=(s.match(/[\u4e00-\u9fff]/g)||[]).length,en=(s.match(/[A-Za-z]+/g)||[]).length;return zh>=en?'en':'zh';}
+async function trToggle(m,btn){
+  const tx=m.querySelector('.tx');if(!tx||m._trBusy)return;
+  if(m._trOn){tx.innerHTML=m._trOrig;m._trOn=false;btn.textContent='🌐 翻译';btn.title='翻译这条回复（中⇄英，结果会缓存）';return;}
+  if(!m._tr){
+    m._trBusy=true;btn.textContent='⏳ 翻译中…';
+    try{const to=trTarget(m._raw);const r=await fetch('/api/translate',{method:'POST',body:JSON.stringify({text:m._raw,to})});const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||r.status);m._tr=j.text;m._trTo=to;}
+    catch(e){m._trBusy=false;btn.textContent='🌐 翻译';toast('翻译失败：'+e.message);return;}
+    m._trBusy=false;
+  }
+  m._trOrig=tx.innerHTML;tx.innerHTML=md(m._tr);m._trOn=true;
+  btn.textContent='↺ 原文';btn.title='已翻译成'+(m._trTo==='en'?'英文':'中文')+'，点击显示原文';
 }
 function hero(isNew){
   $('#msgs').innerHTML='<div class="hero"><div class="logo">🦞</div><h1>'+(isNew?'今天想做点什么？':'欢迎回来')+'</h1><p>'+(isNew?'可以先在输入框右下角选模型，再发第一条消息':'直接在下方输入开始新对话，或从左侧继续之前的会话')+'</p>'+
@@ -922,6 +944,7 @@ async function open(key){
   if(!t.length){$('#msgs').innerHTML='<div class="empty hint" style="text-align:center;margin-top:20vh">这个会话还没有消息</div>';return;}
   $('#msgs').style.scrollBehavior='auto';
   for(const m of t){const d=bubble(m.role,m.text,m.ts,m.images,q,m.files,m.tools);if(m.perf&&m.role==='assistant')perfChip(d,m.perf,key);}
+  try{rcTurns();}catch(e){console.warn('rulecheck',e);}
   $('#msgs').scrollTop=1e9;$('#msgs').style.scrollBehavior='';
 }
 
@@ -931,6 +954,35 @@ const TTFT_KEY='cs.ttft';
 const ttftGet=(k,end)=>{try{return (JSON.parse(localStorage.getItem(TTFT_KEY)||'{}'))[k+'|'+Math.round(end/1000)]||null;}catch{return null;}};
 const ttftPut=(k,end,ms)=>{try{const o=JSON.parse(localStorage.getItem(TTFT_KEY)||'{}');o[k+'|'+Math.round(end/1000)]=ms;const ks=Object.keys(o);if(ks.length>800)for(const x of ks.slice(0,ks.length-800))delete o[x];localStorage.setItem(TTFT_KEY,JSON.stringify(o));}catch{}};
 const fsec=ms=>ms<10e3?(ms/1000).toFixed(1)+'s':ms<60e3?Math.round(ms/1000)+'s':Math.floor(ms/60e3)+'m'+String(Math.round(ms%60e3/1000)).padStart(2,'0')+'s';
+// ---------- 回复后规则核验（借鉴 MindMem："知道"≠"做到"；纯本地，不调用模型）----------
+const RC_KEY='cs.rc',RC_DIS='cs.rc.dis';
+const rcCfg=()=>{try{return Object.assign({lang:'zh',paths:true,done:true},JSON.parse(localStorage.getItem(RC_KEY)||'{}'));}catch{return {lang:'zh',paths:true,done:true};}};
+const rcDisGet=()=>{try{return JSON.parse(localStorage.getItem(RC_DIS)||'{}');}catch{return {};}};
+const RC_ICON={lang:'语言',path_bare:'路径',path_abbr:'路径',done_noev:'验证'};
+function rcChip(d,texts,userText,tools){
+  if(!d||!window.RuleCheck)return;const old=d.querySelector('.rc');if(old)old.remove();
+  const cfg=rcCfg();if(cfg.off)return;
+  const tms=+new Date(d._ts)||0;const id=(selKey||'')+'|'+Math.round(tms/1000)+'|'+(d._raw||'').length;if(rcDisGet()[id])return;
+  const hs=RuleCheck.checkTurn(texts,{lang:cfg.lang,paths:cfg.paths,done:cfg.done,userText,tools});
+  if(!hs.length)return;
+  const el=document.createElement('div');el.className='rc';el._fix=hs.map(x=>x.fix).join('\n');el._id=id;
+  el.innerHTML='<div class="rh"><b>⚠ 规则核验：'+hs.length+' 项没做到</b><button data-rc="fix" title="把改正要求填进输入框（不会自动发送）">✎ 让它改正</button><button class="g" data-rc="cfg" title="核验设置">⚙</button><button class="x" data-rc="dis" title="忽略这条">✕</button></div>'+
+    hs.map(x=>'<div class="ri"><span class="t">'+(RC_ICON[x.id]||'规则')+'</span><span class="k">'+esc(x.msg)+'</span><span class="d">'+esc(x.detail)+'</span></div>').join('');
+  el.title='本地规则核验（不调用模型）：语言 / 路径可点击 / 宣布完成要有验证依据';
+  const ops=d.querySelector('.ops');d.querySelector('.bd').insertBefore(el,ops||null);
+}
+// 按"轮"跑：每条用户消息之后的助手消息算一轮，结果挂在这一轮最后一条可见回复上
+function rcTurns(){
+  if(!window.RuleCheck)return;const ms=[...document.querySelectorAll('#msgs > .m')];let u='',grp=[];
+  const flush=()=>{const vis=grp.filter(m=>m._raw&&m.querySelector('.tx'));if(vis.length)rcChip(vis[vis.length-1],vis.map(m=>m._raw),u,grp.flatMap(m=>m._tools||[]));grp=[];};
+  for(const m of ms){if(m.classList.contains('user')){flush();u=m._raw||'';}else if(m.classList.contains('assistant'))grp.push(m);}flush();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('.rc [data-rc]');if(!b)return;const el=b.closest('.rc');const k=b.dataset.rc;
+  if(k==='fix'){$('#inp').value=el._fix;autosize();syncSend();$('#inp').focus();toast('已填入输入框，确认后按发送');const tE=$('#toast'),cE=$('#comp');if(tE&&cE){const r=cE.getBoundingClientRect();tE.style.bottom=(innerHeight-r.top+10)+'px';setTimeout(()=>tE.style.bottom='',2600);}}
+  if(k==='dis'){const o=rcDisGet();o[el._id]=1;const ks=Object.keys(o);if(ks.length>500)delete o[ks[0]];localStorage.setItem(RC_DIS,JSON.stringify(o));el.remove();}
+  if(k==='cfg'){const c=rcCfg();const v=prompt('规则核验设置\n语言：zh = 必须中文，auto = 跟随我上一条消息的语言，off = 不查语言\n输入 none 关闭全部核验',c.off?'none':c.lang);if(v==null)return;const t=v.trim().toLowerCase();
+    if(t==='none'){c.off=true;}else if(['zh','auto','off'].includes(t)){c.off=false;c.lang=t;}else{toast('只接受 zh / auto / off / none');return;}localStorage.setItem(RC_KEY,JSON.stringify(c));rcTurns();toast('规则核验：'+(c.off?'已关闭':'语言='+c.lang));}
+});
 function perfChip(d,p,key){
   if(!d||!p||!p.calls)return;const old=d.querySelector('.pf');if(old)old.remove();
   const all=p.input+p.cacheRead,hit=all?p.cacheRead/all:0,tps=p.modelMs>300&&p.output>=20?p.output/(p.modelMs/1000):null,wall=(p.end||0)-(p.start||0);
@@ -975,6 +1027,7 @@ function subscribe(key){
       else if(liveEl&&liveEl.querySelector('.typing'))liveEl.remove();
       if(p.state!=='final')bubble('assistant',p.state==='aborted'?'*（已停止）*':'⚠️ 出错：'+(p.errorMessage||''));
       if(p.state==='final'&&liveT&&liveT.key===selKey)chipLive(liveEl,liveT);liveT=null;
+      if(p.state==='final')try{rcTurns();}catch{}
       liveEl=null;setBusy(null);load().then(showHdr);loadCacheInfo(selKey);nearBottom(true);if(queue.length)setTimeout(dequeue,800);
     }
   };
@@ -1824,6 +1877,39 @@ $('#nbx').onclick=()=>{nbDismissed=$('#newbuild').dataset.b||'';$('#newbuild').s
   if(!d||Date.now()-d.at>5*60e3)return;
   setTimeout(async()=>{try{if(d.key&&!d.newMode){await open(d.key);}else if(d.newMode){$('#newbtn').click();}
     if(d.text){$('#inp').value=d.text;autosize();syncSend();$('#inp').focus();}toast('✅ 已更新到最新版'+(d.text?'，草稿已恢复':''));}catch{}},600);})();
+// ---- 官方 OpenClaw 新版本弹窗：检查 → 升级（后台、自动回滚）→ 一键重启 Claw Studio ----
+(function(){
+  const box=$('#ocupd');if(!box)return;let info=null,poll=null;
+  const snoozed=v=>{const s=JSON.parse(localStorage.ocupdSnooze||'{}');return s.v===v&&Date.now()<s.until;};
+  const later=()=>{if(info&&info.latest)localStorage.ocupdSnooze=JSON.stringify({v:info.latest,until:Date.now()+24*3600e3});box.style.display='none';};
+  const PH={backup:'备份中',install:'下载安装新版',stop:'停止旧网关',doctor:'迁移数据（可能需要几分钟）',validate:'校验配置',start:'启动新版网关',health:'健康检查'};
+  function render(){
+    const s=info&&info.status;const go=$('#ocupdgo');
+    if(s&&(s.state==='running'||s.state==='rolling-back')){$('#ocupdv').textContent=(s.from||'')+'  →  '+(s.to||s.target||'');
+      $('#ocupdp').textContent=s.state==='rolling-back'?'出错了，正在回滚到旧版…':'正在升级：'+(PH[s.phase]||s.phase)+'…（可以继续用，完成后会提示）';go.disabled=true;go.textContent='升级中…';box.style.display='block';return true;}
+    if(s&&s.state==='done'&&s.needRelaunch&&s.to===info.current&&localStorage.ocupdRelaunched!==s.to){$('#ocupdv').textContent=s.from+'  →  '+s.to;
+      $('#ocupdp').innerHTML='✅ 新版已装好并通过健康检查（'+(s.health?s.health.models+' 个模型、'+s.health.sessions+' 个会话':'')+'）。点「重启 Claw Studio」后开始使用新版。<br><small>备份：'+esc(s.backup||'')+'</small>';
+      go.disabled=false;go.textContent='重启 Claw Studio';go.onclick=relaunch;box.style.display='block';return true;}
+    if(s&&s.state==='failed'&&localStorage.ocupdFailSeen!==String(s.at)){$('#ocupdv').textContent=(s.from||'')+' → '+(s.target||'');
+      $('#ocupdp').innerHTML='<span style="color:#d92d20">⚠ 升级失败（'+esc(s.phase||'')+'）：'+esc(s.error||'')+'</span><br>'+(s.rolledBack?'已自动回滚，当前仍是 '+esc(s.current||s.from||'')+'，可以正常使用。':'回滚也失败了，请把 D:\\claw-runtime\\oc-update.log 发给助手。');
+      go.disabled=false;go.textContent='知道了';go.onclick=()=>{localStorage.ocupdFailSeen=String(s.at);box.style.display='none';};box.style.display='block';return true;}
+    return false;}
+  async function relaunch(){const go=$('#ocupdgo');go.disabled=true;go.textContent='重启中…';
+    localStorage.ocupdRelaunched=info.status.to;try{await fetch('/api/relaunch',{method:'POST'});}catch{}
+    for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,1000));try{const r=await fetch('/api/ping',{cache:'no-store'});if(r.ok){saveDraftAndReload();return;}}catch{}}
+    $('#ocupdp').textContent='Claw Studio 没有在 40 秒内回来，请手动从桌面图标重新打开。';}
+  async function check(force){try{info=await (await fetch('/api/oc-update'+(force?'?force=1':''))).json();}catch{return;}
+    if(render()){if(info.status&&(info.status.state==='running'||info.status.state==='rolling-back')){clearTimeout(poll);poll=setTimeout(()=>check(),4000);}return;}
+    if(!info.available||snoozed(info.latest)){box.style.display='none';return;}
+    $('#ocupdv').textContent=info.current+'  →  '+info.latest;
+    $('#ocupdp').textContent='升级只影响「新」后端（独立 OpenClaw，D:\\claw-runtime），Genspark Claw 不受影响。升级前自动备份；任何一步失败都会自动回滚到旧版。升级期间新后端会暂停 1–5 分钟。';
+    const go=$('#ocupdgo');go.disabled=false;go.textContent='升级';go.onclick=async()=>{go.disabled=true;go.textContent='启动中…';
+      try{const r=await fetch('/api/oc-update',{method:'POST'});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);setTimeout(()=>check(),1500);}
+      catch(e){$('#ocupdp').innerHTML='<span style="color:#d92d20">⚠ '+esc(e.message)+'</span>';go.disabled=false;go.textContent='重试';}};
+    box.style.display='block';}
+  $('#ocupdx').onclick=later;$('#ocupdlater').onclick=later;
+  window.ocUpdCheck=check;setTimeout(()=>check(),8000);setInterval(()=>check(),6*3600e3);
+})();
 (function(){let down=0,pid=null;const B=$('#offline');$('#offr').onclick=()=>saveDraftAndReload();
   async function ping(){let j=null;try{const c=new AbortController();const t=setTimeout(()=>c.abort(),4000);const r=await fetch('/api/ping',{cache:'no-store',signal:c.signal});clearTimeout(t);if(r.ok)j=await r.json();}catch{}
     if(!j){down++;if(down>=2){B.classList.remove('ok');$('#offt').textContent='与 Claw Studio 后台的连接断开了（第 '+down+' 次重试）。Claw 升级/重启时会这样，恢复后自动重连…';B.style.display='flex';}return;}
