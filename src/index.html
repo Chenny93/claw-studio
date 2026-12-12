@@ -1073,12 +1073,15 @@ function renderMpop(){
   const tabs=['all'].concat(hasOR?['openrouter']:[]).concat(fams);
   if(!tabs.includes(mtab))mtab='all';
   $('#mtabs').innerHTML=tabs.map(f=>'<button data-t="'+f+'" class="'+(mtab===f?'on':'')+'">'+(f==='all'?'全部':f==='openrouter'?'OpenRouter':FAM[f][0])+'</button>').join('');
+  const fOrd={claude:0,gpt:1,gemini:2,deepseek:3,other:4};
   const list=models.filter(m=>(mtab==='all'||(mtab==='openrouter'?/^openrouter\//i.test(m.id):fam(m.id)===mtab))&&(!q||(m.name+' '+m.id).toLowerCase().includes(q)));
+  if((mtab==='all'||mtab==='openrouter')&&!q)list.sort((a,b)=>(fOrd[fam(a.id)]-fOrd[fam(b.id)])||((/\/~/.test(a.id)?1:0)-(/\/~/.test(b.id)?1:0)));
   $('#mcount').textContent=list.length+' 个';
   let h='',g='';mkb=Math.min(mkb,Math.max(0,list.length-1));
   list.forEach((m,i)=>{const f=fam(m.id);if((mtab==='all'||mtab==='openrouter')&&!q&&f!==g){g=f;h+='<div class="mg">'+FAM[f][0]+'</div>';}
     const prov=/^openrouter\//i.test(m.id)?'<i class="bdg">OpenRouter</i>':/^google-vertex\//i.test(m.id)?'<i class="bdg">Vertex</i>':/^genspark-llm-proxy\//i.test(m.id)?'<i class="bdg">Genspark</i>':'';
-    h+='<div class="mo '+(m.id===cur?'cur ':'')+(i===mkb?'kb':'')+'" data-id="'+esc(m.id)+'"><span class="mi f-'+f+'">'+FAM[f][1]+'</span><div class="mt"><b>'+esc(m.name)+'</b><span>'+(m.id===defModel?'<i class="bdg def">默认</i>':'')+prov+(m.vision?'<i class="bdg">👁 看图</i>':'<i class="bdg">仅文字</i>')+(m.ctx?'<i class="bdg">'+ctxs(m.ctx)+' 上下文</i>':'')+'</span></div><span class="ck">'+(m.id===cur?'✓':'')+'</span></div>';});
+    const sid=m.id.replace(/^(openrouter|google-vertex|genspark-llm-proxy)\//,'');
+    h+='<div class="mo '+(m.id===cur?'cur ':'')+(i===mkb?'kb':'')+'" data-id="'+esc(m.id)+'"><span class="mi f-'+f+'">'+FAM[f][1]+'</span><div class="mt"><b>'+esc(m.name)+'</b><span>'+(m.id===defModel?'<i class="bdg def">默认</i>':'')+prov+'<i class="bdg">'+esc(sid)+'</i>'+(m.vision?'<i class="bdg">👁 看图</i>':'<i class="bdg">仅文字</i>')+(m.ctx?'<i class="bdg">'+ctxs(m.ctx)+' 上下文</i>':'')+'</span></div><span class="ck">'+(m.id===cur?'✓':'')+'</span></div>';});
   $('#mlist').innerHTML=h||'<div class="hint" style="padding:20px;text-align:center">没有匹配的模型</div>';
   const k=$('#mlist .mo.kb');if(k)k.scrollIntoView({block:'nearest'});
 }
