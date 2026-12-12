@@ -41,7 +41,7 @@ module.exports = function createNewBackend({ runtimeDir = process.env.CS_RUNTIME
       key: s.key, sessionId: s.sessionId, label: s.label || '', name: s.displayName && s.displayName !== s.key.split(':').pop() ? s.displayName : (s.label || ''),
       pinned: !!s.pinned, preview: s.derivedTitle || s.lastMessagePreview || s.preview || s.displayName || (s.isMain || s.classification === 'main' ? '主会话' : s.archived ? '(已归档会话)' : ''), updatedAt: s.updatedAt || s.lastActivityAt || 0, createdAt: created,
       model: s.model || '', provider: s.modelProvider || '', tokens: s.totalTokens || ((s.inputTokens || 0) + (s.outputTokens || 0)), size: 0,
-      ctxUsed: s.contextTokens || s.totalTokens || 0, ctxMax: s.contextWindow || 1000000, compactions: s.compactionCount || 0,
+      ctxUsed: s.totalTokens || ((s.inputTokens || 0) + (s.outputTokens || 0)), ctxMax: s.contextTokens || s.contextWindow || 1000000, compactions: s.compactionCount || 0,
       kind: s.key.includes(':subagent:') ? 'subagent' : s.key.includes(':cron:') ? 'cron' : s.isMain ? 'main' : 'chat', parent: s.spawnedBy || '', backend: 'new',
     };
   }

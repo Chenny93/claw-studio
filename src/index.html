@@ -1048,13 +1048,13 @@ function nearBottom(force){const m=$('#msgs');if(force||m.scrollHeight-m.scrollT
 function setModelSel(v){
   const s=$('#model');
   if(v&&!models.find(m=>m.id===v))s.insertAdjacentHTML('beforeend','<option value="'+esc(v)+'">'+esc(v)+'</option>');
-  s.value=v||defModel;syncMpick();if(typeof renderCtx==='function')renderCtx();
+  s.value=v||defModel;syncMpick();if(typeof renderCtx==='function')renderCtx();if(typeof renderCacheT==='function')renderCacheT();
 }
 $('#model').onchange=async()=>{
   const v=$('#model').value,n=$('#model').selectedOptions[0].textContent;
   if(newMode||!selKey){toast('新对话将使用 '+n);return;}
   const ce=await switchCostCheck('切换到 '+n);if(!ce){const s0=all.find(x=>x.key===selKey);setModelSel(s0&&s0.model||defModel);return;}
-  try{await api('/api/model',{key:selKey,model:v});toast('✓ 已切换到 '+n);load();}
+  try{await api('/api/model',{key:selKey,model:v});const s0=all.find(x=>x.key===selKey);if(s0)s0.model=v;renderCacheT();renderCtx();toast('✓ 已切换到 '+n);load();}
   catch(e){toast('⚠️ 切换失败：'+e.message);}
 };
 // ---------- 模型选择器（自定义弹出面板） ----------
@@ -1197,23 +1197,26 @@ let CACHE_TTL=5*60e3;                          // 缓存寿命：启动后用 /a
 let perfInfo={key:null,d:null,t:0};
 async function loadPerf(key,force){if(!key)return null;if(!force&&perfInfo.key===key&&Date.now()-perfInfo.t<15e3)return perfInfo.d;try{const d=await api('/api/perf?key='+encodeURIComponent(key));perfInfo={key,d,t:Date.now()};if(d.ttl&&d.ttl.minutes)CACHE_TTL=d.ttl.minutes*60e3;}catch{perfInfo={key,d:null,t:Date.now()};}renderCacheT();return perfInfo.d;}
 const CR_PER_USD=787, CR_LO=611, CR_HI=1219;   // 用户历史数据：每 1 美元官方费用约扣的 Genspark 积分
-const PRICE={'opus-5-5':[4,.2],'opus-5':[5,.5],'opus-4':[5,.5],'fable-5-1':[10,.25],'fable-5-2':[8,.2],'fable-5':[10,1],'sonnet-5-5':[2,.1],'sonnet-5':[2,.2],'sonnet-4':[3,.3],'haiku-5-5':[.1,.01],'haiku-4':[1,.1],'deepseek-flash':[.3,.03],'deepseek-v4-pro':[2,.2],'deepseek-v4-flash-vision-exp':[.3,.03]};
+const PRICE={'opus-5-5':[4,.2],'opus-5':[5,.5],'opus-4':[5,.5],'fable-5-1':[10,.25],'fable-5-2':[8,.2],'fable-5':[10,1],'sonnet-5-5':[2,.1],'sonnet-5':[2,.2],'sonnet-4':[3,.3],'haiku-5-5':[.1,.01],'haiku-4':[1,.1],'deepseek-flash':[.3,.03],'deepseek-v4-pro':[2,.2],'deepseek-v4-flash-vision-exp':[.3,.03],'gemini-4-hydrogen':[2,.2],'gemini-4-carbon':[1.25,.125],'gemini-3.1-pro':[2,.2],'gemini-2.5-pro':[1.25,.125],'gemini-2.5-flash':[.15,.015],'gemini':[1.25,.125]};
 function priceOf(m){m=String(m||'');for(const k of Object.keys(PRICE).sort((a,b)=>b.length-a.length))if(m.includes(k))return PRICE[k];return [4,.2];}
+function cacheTtlMs(m){const f=fam(m||'');if(f==='deepseek')return null;if(f==='gemini')return 60*60e3;if(f==='gpt')return 10*60e3;return CACHE_TTL;}
 let cacheInfo={key:null,last:null,t:0};
 async function loadCacheInfo(key){if(!key)return null;loadPerf(key);try{const r=await api('/api/ctxcost?key='+encodeURIComponent(key));cacheInfo={key,last:r.last||null,t:Date.now()};}catch{cacheInfo={key,last:null,t:Date.now()};}renderCacheT();return cacheInfo.last;}
 function cacheEstimate(){
   const L=cacheInfo.key===selKey&&cacheInfo.last;if(!L||!L.at)return null;
   const ctx=(L.input||0)+(L.cacheRead||0)+(L.cacheWrite||0);const idle=Date.now()-L.at;
-  const s=all.find(x=>x.key===selKey);const pr=priceOf((s&&s.model)||L.model),pin=pr[0],pc=pr[1];
+  const s=all.find(x=>x.key===selKey);const mid=$('#model').value||(s&&s.model)||L.model;const ttl=cacheTtlMs(mid);const pr=priceOf(mid),pin=pr[0],pc=pr[1];
   const warmUsd=ctx*pc/1e6, coldUsd=ctx*pin*1.25/1e6, extra=Math.max(0,coldUsd-warmUsd);   // 过期后按缓存写入价（输入价 x1.25）重建
-  return {ctx,idle,expired:idle>CACHE_TTL,warmUsd,coldUsd,extra,cr:Math.round(extra*CR_PER_USD),crLo:Math.round(extra*CR_LO),crHi:Math.round(extra*CR_HI),warmCr:Math.round(warmUsd*CR_PER_USD)};
+  return {ctx,idle,ttl,model:mid,expired:ttl?idle>ttl:false,warmUsd,coldUsd,extra,cr:Math.round(extra*CR_PER_USD),crLo:Math.round(extra*CR_LO),crHi:Math.round(extra*CR_HI),warmCr:Math.round(warmUsd*CR_PER_USD)};
 }
 const fdur=ms=>{const m=Math.floor(ms/60e3);return m<60?m+' 分钟':Math.floor(m/60)+' 小时 '+(m%60)+' 分';};
 function renderCacheT(){const el=$('#cachet');if(!el)return;const e=cacheEstimate();if(!e||!selKey||newMode){el.textContent='';el.title='';el.className='';return;}
-  const left=CACHE_TTL-e.idle;const rs=(perfInfo.key===selKey&&perfInfo.d&&perfInfo.d.reasons)||[];const tl=Math.round(CACHE_TTL/60e3);
-  if(left>0&&rs.length){el.textContent='⚠ 缓存将失效';el.className='brk';el.title='下一条消息大部分缓存读不到：\n· '+rs.map(r=>r.text).join('\n· ')+'\n预计多花约 '+e.cr.toLocaleString()+' 积分。';return;}
-  if(left>0){const m=Math.floor(left/60e3),sec=Math.floor(left%60e3/1000);el.textContent='缓存 '+m+':'+String(sec).padStart(2,'0');el.className=left<60e3?'soon':'warm';el.title='缓存预计还剩 '+m+' 分 '+sec+' 秒（按你的历史数据实测，寿命约 '+tl+' 分钟）。现在发送读取上下文约 '+e.warmCr.toLocaleString()+' 积分。';}
-  else{el.textContent='❄ 缓存过期';el.className='cold';el.title='距上次回复 '+fdur(e.idle)+'。下一条消息会按全价重建约 '+e.ctx.toLocaleString()+' tokens，预计多花约 '+e.cr.toLocaleString()+' 积分。';}}
+  const rs=(perfInfo.key===selKey&&perfInfo.d&&perfInfo.d.reasons)||[];
+  if(rs.length&&(!e.ttl||e.idle<e.ttl)){el.textContent='⚠ 缓存将失效';el.className='brk';el.title='下一条消息大部分缓存读不到：\n· '+rs.map(r=>r.text).join('\n· ')+'\n预计多花约 '+e.cr.toLocaleString()+' 积分。';return;}
+  if(!e.ttl){el.textContent='自动缓存';el.className='warm';el.title='DeepSeek 磁盘前缀自动缓存（无 5 分钟过期限制，距上次回复 '+fdur(e.idle)+'）。';return;}
+  const left=e.ttl-e.idle;const tl=Math.round(e.ttl/60e3);
+  if(left>0){const m=Math.floor(left/60e3),sec=Math.floor(left%60e3/1000);el.textContent='缓存 '+m+':'+String(sec).padStart(2,'0');el.className=left<60e3?'soon':'warm';el.title='缓存预计还剩 '+m+' 分 '+sec+' 秒（当前模型寿命约 '+tl+' 分钟）。现在发送读取上下文约 '+e.warmCr.toLocaleString()+' 积分。';}
+  else{el.textContent='❄ 缓存过期';el.className='cold';el.title='距上次回复 '+fdur(e.idle)+'（当前模型寿命约 '+tl+' 分钟）。下一条消息会按全价重建约 '+e.ctx.toLocaleString()+' tokens，预计多花约 '+e.cr.toLocaleString()+' 积分。';}}
 setInterval(renderCacheT,1000);
 // 切换模型 / 工作区会改变下一轮的上下文前缀 → 缓存失效。缓存还热、而且代价不小时先确认
 async function switchCostCheck(what){
@@ -1233,7 +1236,7 @@ function cacheConfirm(e,opt){opt=opt||{};return new Promise(res=>{
     '<div class="big">预计多花 ≈ '+e.cr.toLocaleString()+' 积分</div>'+
     '<div class="row"><span>按官方价折算</span><b>约 '+usd+'（范围 '+e.crLo.toLocaleString()+'–'+e.crHi.toLocaleString()+' 积分）</b></div>'+
     '<div class="row"><span>缓存有效时只需</span><b>约 '+e.warmCr.toLocaleString()+' 积分</b></div>'+
-    '<div class="note">本地估算，未调用模型。缓存寿命按你的历史数据实测约 '+Math.round(CACHE_TTL/60e3)+' 分钟；积分按每 1 美元 ≈ 787 积分换算，实际以 Genspark 扣费为准。</div>'+
+    '<div class="note">本地估算，未调用模型。当前模型缓存寿命约 '+Math.round((e.ttl||CACHE_TTL)/60e3)+' 分钟；积分按每 1 美元 ≈ 787 积分换算，实际以 Genspark 扣费为准。</div>'+
     '<div class="bt">'+(btns||'<button data-c="send">继续发送<small>接受这次额外花费</small></button>'+
     '<button data-c="compact" class="p">先压缩再发<small>先发 /compact，把旧对话压成摘要</small></button>'+
     '<button data-c="new">开新对话发送<small>从 0 开始，长期记忆仍在</small></button>'+
