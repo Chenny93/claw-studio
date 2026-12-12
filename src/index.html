@@ -660,7 +660,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 <script src="/rulecheck.js"></script>
 <script>
 // ---------- 基础 ----------
-let all=[],filter='all',selKey=null,newMode=false,es=null,runId=null,liveEl=null;
+let all=[],filter='all',selKey=null,newMode=false,es=null,runId=null,liveEl=null,wdT=null,seenChat=false;
 let models=[],defModel='',skills=[],files=[],cuMode=false,slashIdx=0;
 const MAXF=20;
 let quote=null,editing=null;const deadRuns=new Set();
@@ -1017,6 +1017,7 @@ async function chipLive(el,lt){
 const ICON_SEND='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
 const ICON_STOP='<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>';
 function setBusy(id){runId=id||null;const s=$('#sendb');s.innerHTML=id?ICON_STOP:ICON_SEND;s.title=id?'停止':'发送 (Enter)';s.classList.toggle('stop',!!id);if(typeof syncSend==='function')syncSend();if(!id&&!cuMode)$('#st').textContent='';if(id)$('#st').textContent='Claw 正在思考…';}
+function finishTurn(){clearTimeout(wdT);if(!runId||!seenChat)return;if(liveEl&&liveEl.querySelector('.typing'))liveEl.remove();liveEl=null;setBusy(null);load().then(showHdr);loadCacheInfo(selKey);nearBottom(true);if(queue.length)setTimeout(dequeue,800);}
 function typingBubble(){const d=bubble('assistant','');d.querySelector('.tx').innerHTML='<span class="typing"><i></i><i></i><i></i></span>';return d;}
 function subscribe(key){
   if(es)es.close();
@@ -1024,14 +1025,14 @@ function subscribe(key){
   es.addEventListener('gwerror',e=>{$('#st').textContent='⚠️ 连接网关失败：'+e.data+'（Claw 开着吗？）';});
   es.onmessage=e=>{
     const o=JSON.parse(e.data),p=o.payload;
-    if(p&&p.runId&&deadRuns.has(p.runId))return;
+    if(p&&p.runId&&deadRuns.has(p.runId))return;if(o.event==='chat')seenChat=true;if(o.event==='chat'||o.event==='agent'){clearTimeout(wdT);if(runId&&seenChat)wdT=setTimeout(finishTurn,60000);}
     if(liveT&&!liveT.ttft&&(o.event==='agent'||o.event==='chat'))liveT.ttft=Date.now()-liveT.sendT;
     if(o.event==='agent'&&p.stream==='tool'&&p.data){$('#st').textContent='🔧 正在使用 '+(p.data.name||'工具')+'…';return;}
     if(o.event!=='chat')return;
-    const txt=((p.message&&p.message.content)||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
+    const txt=(typeof p.message==='string')?p.message:((p.message&&p.message.content)||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
     if(!runId&&p.runId)setBusy(p.runId);
     if(p.state==='delta'){if(!liveEl)liveEl=typingBubble();if(txt){liveEl._raw=txt;liveEl.querySelector('.tx').innerHTML=md(txt);$('#st').textContent='Claw 正在回复…';}nearBottom();}
-    if(p.state==='final'||p.state==='aborted'||p.state==='error'){
+    if(p.state==='final'||p.state==='aborted'||p.state==='error'||p.state==='done'||p.state==='complete'||p.state==='completed'){
       if(txt){if(!liveEl)liveEl=bubble('assistant','');liveEl._raw=txt;liveEl.querySelector('.tx').innerHTML=md(txt);}
       else if(liveEl&&liveEl.querySelector('.typing'))liveEl.remove();
       if(p.state!=='final')bubble('assistant',p.state==='aborted'?'*（已停止）*':'⚠️ 出错：'+(p.errorMessage||''));
