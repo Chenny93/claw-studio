@@ -537,6 +537,13 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 #umpop .ui.hov .n{color:var(--warn);font-weight:700}
 #umpop .ui.hov{background:color-mix(in srgb,var(--warn) 18%,transparent);box-shadow:inset 3px 0 0 var(--warn)}
 #umpop::before{content:'';position:absolute}
+.reply-video{margin:12px 0 4px;width:min(100%,800px);border:1px solid var(--bd);border-radius:12px;overflow:hidden}
+.reply-video video{display:block;width:100%;aspect-ratio:16/9;max-height:60vh;background:#10111b;object-fit:contain}
+.reply-video video:fullscreen{max-height:none;height:100vh}
+.reply-video footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px}
+.reply-video strong{flex:1;min-width:100px;overflow-wrap:anywhere}
+.reply-video button{cursor:pointer;color:inherit;background:transparent;border:1px solid var(--bd);border-radius:8px;padding:5px 10px}
+.reply-video button:hover{color:var(--acc);border-color:currentColor}
 </style></head><body>
 <aside id="side">
   <div class="brand"><div class="logo" id="homebtn" title="回到首页">🦞</div><div class="nm">Claw Studio<small>for Genspark Claw</small></div>
@@ -803,7 +810,7 @@ function bubble(role,text,ts,images,q,files,tools){
   if(role==='user')d.title=fmt(ts||Date.now());
   if(files&&files.length){const w=document.createElement('div');w.className='fcards';w.innerHTML=files.map(fileCard).join('');d.querySelector('.bd').appendChild(w);}
   // Claw 回复里提到的本地文件（存在于磁盘才显示卡片）
-  if(role==='assistant'&&text)linkLocal(d,text);
+  if(role==='assistant'){if(text)linkLocal(d,text);replyVideos(d,text,files);}
   if(images&&images.length){const w=document.createElement('div');w.className='imgs';for(const im of images){const i=document.createElement('img');i.onload=()=>nearBottom();i.src=im.src;if(im.path)i.title=im.path;w.appendChild(i);}d.querySelector('.bd').appendChild(w);}
   const e=$('#msgs').querySelector('.hero,.empty');if(e)e.remove();
   if(role==='user'){document.querySelectorAll('.m.lastu').forEach(x=>x.classList.remove('lastu'));d.classList.add('lastu');}
@@ -1038,6 +1045,7 @@ function subscribe(key){
       else if(liveEl&&liveEl.querySelector('.typing'))liveEl.remove();
       if(p.state!=='final')bubble('assistant',p.state==='aborted'?'*（已停止）*':'⚠️ 出错：'+(p.errorMessage||''));
       if(p.state==='final'&&liveT&&liveT.key===selKey)chipLive(liveEl,liveT);liveT=null;
+      if(p.state==='final'&&liveEl)replyVideos(liveEl,liveEl._raw,p.message?.files);
       if(p.state==='final')try{rcTurns();}catch{}
       liveEl=null;setBusy(null);load().then(showHdr);loadCacheInfo(selKey);nearBottom(true);if(queue.length)setTimeout(dequeue,800);
     }
@@ -1394,7 +1402,7 @@ async function loadInfo(){
 // ---------- 文件卡片 / 预览 ----------
 const fsize=n=>n==null?'':n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB';
 const fext=n=>(n.split('.').pop()||'').toLowerCase();
-const PREV={pdf:'pdf',txt:'text',md:'md',csv:'text',log:'text',json:'text',py:'text',js:'text',ts:'text',html:'text',css:'text',tex:'text',yml:'text',yaml:'text',xml:'text',ipynb:'nb',png:'img',jpg:'img',jpeg:'img',gif:'img',webp:'img',mp4:'video',mp3:'audio',wav:'audio'};
+const PREV={pdf:'pdf',txt:'text',md:'md',csv:'text',log:'text',json:'text',py:'text',js:'text',ts:'text',html:'text',css:'text',tex:'text',yml:'text',yaml:'text',xml:'text',ipynb:'nb',png:'img',jpg:'img',jpeg:'img',gif:'img',webp:'img',mp4:'video',webm:'video',m4v:'video',mov:'video',mp3:'audio',wav:'audio'};
 function fileCard(f){
   if(typeof f==='string')f={name:f,path:null,size:null};
   const can=PREV[fext(f.name)],miss=f.path&&f.size==null;
@@ -1402,6 +1410,33 @@ function fileCard(f){
     (f.path&&!miss?'<div class="fa"><button data-fa="open" title="用系统程序打开">↗</button><button data-fa="dir" title="在文件夹中显示">📂</button><button data-fa="dl" title="下载">⬇</button></div>':'')+'</div>';
 }
 // Claw 回复里出现的本地路径：变成可点击链接 + 末尾附文件卡片
+// Inline local video: use the existing file endpoint, not chat upload limits.
+function replyVideos(d,text,files){
+  const paths=new Map();
+  function add(raw){
+    if(typeof raw!=='string')return;
+    const p=raw.replaceAll('/','\\');
+    if(/^[a-z]:\\[^\r\n"<>|*?:]+\.(mp4|webm|m4v|mov)$/i.test(p))paths.set(p.toLowerCase(),p);
+  }
+  for(const f of Array.isArray(files)?files:[])add(typeof f==='string'?f:f?.path);
+  const re=/[a-z]:[\\/][^\r\n"<>|*?:`]+?\.(?:mp4|webm|m4v|mov)(?![\w-]|\.\w)/gi;
+  for(const m of (text||'').matchAll(re))add(m[0]);
+  const body=d.querySelector('.bd');
+  for(const [key,path] of [...paths].slice(0,8)){
+    if([...body.querySelectorAll('.reply-video')].some(el=>el.dataset.video===key))continue;
+    const panel=document.createElement('section');panel.className='reply-video';panel.dataset.video=key;
+    panel.innerHTML='<video controls playsinline preload="none"></video><footer><strong></strong><button type="button">▶ 播放</button><button type="button">⛶ 全屏</button><button type="button">下载</button></footer>';
+    const v=panel.querySelector('video'), label=panel.querySelector('strong');
+    const [play,full,save]=panel.querySelectorAll('button');
+    const name=path.split('\\').pop();label.textContent=name;label.title=path;v.setAttribute('aria-label',name);
+    v.src='/api/raw?path='+encodeURIComponent(path);
+    v.onplay=()=>{play.textContent='暂停';};v.onpause=()=>{play.textContent='▶ 播放';};
+    v.onerror=()=>{label.textContent=name+' · 无法播放，请检查文件或下载后打开';};
+    play.onclick=()=>v.paused?v.play().catch(()=>{}):v.pause();
+    full.onclick=()=>{if(v.requestFullscreen)v.requestFullscreen().catch(()=>openFile(path));else openFile(path);};
+    save.onclick=()=>openFile(path,'dl');body.appendChild(panel);
+  }
+}
 function linkLocal(d,text){
   const re=/[A-Za-z]:\\[^\s"'<>|*?`\u3000-\u303f\uff01-\uff5e]+\.(pdf|txt|md|csv|json|ipynb|py|js|docx?|xlsx?|pptx?|zip|tex|log|html)\b/gi;
   const seen=new Set();let m;while((m=re.exec(text)))seen.add(m[0]);
