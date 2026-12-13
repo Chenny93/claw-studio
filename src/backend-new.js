@@ -60,11 +60,14 @@ module.exports = function createNewBackend({ runtimeDir = process.env.CS_RUNTIME
       if (m.role !== 'user' && m.role !== 'assistant') continue;
       if (m.role === 'assistant' && Array.isArray(m.content)) for (const c of m.content) if (c.type === 'toolCall' || c.type === 'tool_use') {
         const t = { id: c.id, name: c.name, args: clip(c.arguments || c.input || {}, 1500), ts: m.timestamp }; tools.push(t); byId[c.id] = t; }
-      let text = textOf(m.content); if (m.role === 'user') text = cleanUser(text);
+      let text = textOf(m.content); let attached = [];
+      if (m.role === 'user') { text = cleanUser(text); const ai = text.indexOf('[Attached files]'); if (ai >= 0) { attached = text.slice(ai + 16).split('\n').map(s => s.trim()).filter(s => /^[A-Za-z]:\\/.test(s)); text = text.slice(0, ai).trim(); } }
       const images = Array.isArray(m.content) ? m.content.filter(c => c.type === 'image' && c.data).map(c => ({ src: 'data:' + (c.mimeType || 'image/png') + ';base64,' + c.data })) : [];
+      for (const p of attached) { if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(p) && !images.some(im => im.path === p)) images.push({ src: '/api/file?path=' + encodeURIComponent(p), path: p }); }
+      const files = attached.filter(p => !/\.(png|jpe?g|gif|webp|bmp)$/i.test(p)).map(p => ({ path: p, name: p.split('\\').pop() }));
       if (m.role === 'user' && tools.length) { out.push({ role: 'assistant', text: '', images: [], files: [], ts: m.timestamp, tools }); tools = []; byId = {}; }
-      if (!text.trim() && !images.length) continue;
-      const row = { role: m.role, text, images, files: [], ts: m.timestamp };
+      if (!text.trim() && !images.length && !files.length) continue;
+      const row = { role: m.role, text, images, files, ts: m.timestamp };
       if (m.role === 'assistant' && tools.length) { row.tools = tools; tools = []; byId = {}; }
       out.push(row);
     }

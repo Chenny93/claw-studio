@@ -791,6 +791,7 @@ function toolGroup(tools){
 }
 function setRawView(v){rawView=v;localStorage.setItem('cs.rawView',v?'1':'0');document.querySelectorAll('#msgs details.tg').forEach(g=>g.open=v);const b=$('#rawbtn');if(b){b.classList.toggle('on',v);b.title=(v?'原始视图：已展开全部工具调用':'简洁视图：工具调用已折叠')+'（Ctrl+O 切换）';}toast(v?'原始视图：展开全部工具调用':'简洁视图：工具调用已折叠');}
 function bubble(role,text,ts,images,q,files,tools){
+  if(role==='user'&&text){const ai=text.indexOf('[Attached files]');if(ai>=0){const ps=text.slice(ai+16).split('\n').map(s=>s.trim()).filter(s=>/^[A-Za-z]:\\/.test(s));text=text.slice(0,ai).trim();images=images?images.slice():[];files=files?files.slice():[];for(const p of ps){if(/\.(png|jpe?g|gif|webp|bmp)$/i.test(p)){if(!images.some(im=>im.path===p))images.push({src:'/api/file?path='+encodeURIComponent(p),path:p});}else{if(!files.some(f=>f.path===p))files.push({path:p,name:p.split('\\').pop()});}}}}
   const d=document.createElement('div');const last=$('#msgs').lastElementChild;d.className='m '+role+(last&&last.classList.contains(role)&&last.classList.contains('m')?' cont':'');
   d._raw=text||'';d._ts=ts||Date.now();d._tools=tools||null;
   d.innerHTML='<div class="av">🦞</div><div class="bd"><div class="r"><b>'+(role==='user'?'你':'Claw')+'</b><span class="ts">'+fmtS(d._ts)+'</span></div><div class="tx"></div><div class="ops"><button data-op="copy" title="复制这条消息">⧉ 复制</button><button data-op="quote" title="引用这条消息">❝ 引用</button>'+(role==='assistant'?'<button data-op="tr" title="翻译这条回复（中⇄英，结果会缓存）">🌐 翻译</button>':'')+(role==='user'?'<button data-op="edit" title="修改这条消息">✎ 修改</button>':'')+'</div></div>';
@@ -1066,21 +1067,23 @@ function syncMpick(){
   const v=$('#model').value,m=models.find(x=>x.id===v),f=fam(v);
   $('#mpick').innerHTML='<span class="mi f-'+f+'">'+FAM[f][1]+'</span><span class="mn">'+esc(m?m.name:(v||'默认模型').split('/').pop())+'</span><span class="cv">▼</span>';
 }
+const REQ_MODELS=new Set(['requesty/anthropic/claude-opus-5-5','requesty/anthropic/claude-fable-5.2','requesty/openai/gpt-6.3-astra']);
 function renderMpop(){
   const q=$('#mq').value.trim().toLowerCase(),cur=$('#model').value;
   const hasOR=models.some(m=>/^openrouter\//i.test(m.id));
+  const hasReq=models.some(m=>REQ_MODELS.has(m.id));
   const fams=['claude','gpt','gemini','deepseek','other'].filter(f=>models.some(m=>fam(m.id)===f));
-  const tabs=['all'].concat(hasOR?['openrouter']:[]).concat(fams);
+  const tabs=['all'].concat(hasOR?['openrouter']:[]).concat(hasReq?['requesty']:[]).concat(fams);
   if(!tabs.includes(mtab))mtab='all';
-  $('#mtabs').innerHTML=tabs.map(f=>'<button data-t="'+f+'" class="'+(mtab===f?'on':'')+'">'+(f==='all'?'全部':f==='openrouter'?'OpenRouter':FAM[f][0])+'</button>').join('');
+  $('#mtabs').innerHTML=tabs.map(f=>'<button data-t="'+f+'" class="'+(mtab===f?'on':'')+'">'+(f==='all'?'全部':f==='openrouter'?'OpenRouter':f==='requesty'?'Requesty':FAM[f][0])+'</button>').join('');
   const fOrd={claude:0,gpt:1,gemini:2,deepseek:3,other:4};
-  const list=models.filter(m=>(mtab==='all'||(mtab==='openrouter'?/^openrouter\//i.test(m.id):fam(m.id)===mtab))&&(!q||(m.name+' '+m.id).toLowerCase().includes(q)));
-  if((mtab==='all'||mtab==='openrouter')&&!q)list.sort((a,b)=>(fOrd[fam(a.id)]-fOrd[fam(b.id)])||((/\/~/.test(a.id)?1:0)-(/\/~/.test(b.id)?1:0)));
+  const list=models.filter(m=>(mtab==='all'||(mtab==='openrouter'?/^openrouter\//i.test(m.id):mtab==='requesty'?REQ_MODELS.has(m.id):fam(m.id)===mtab))&&(!q||(m.name+' '+m.id).toLowerCase().includes(q)));
+  if((mtab==='all'||mtab==='openrouter'||mtab==='requesty')&&!q)list.sort((a,b)=>(fOrd[fam(a.id)]-fOrd[fam(b.id)])||((/\/~/.test(a.id)?1:0)-(/\/~/.test(b.id)?1:0)));
   $('#mcount').textContent=list.length+' 个';
   let h='',g='';mkb=Math.min(mkb,Math.max(0,list.length-1));
-  list.forEach((m,i)=>{const f=fam(m.id);if((mtab==='all'||mtab==='openrouter')&&!q&&f!==g){g=f;h+='<div class="mg">'+FAM[f][0]+'</div>';}
-    const prov=/^openrouter\//i.test(m.id)?'<i class="bdg">OpenRouter</i>':/^google-vertex\//i.test(m.id)?'<i class="bdg">Vertex</i>':/^genspark-llm-proxy\//i.test(m.id)?'<i class="bdg">Genspark</i>':'';
-    const sid=m.id.replace(/^(openrouter|google-vertex|genspark-llm-proxy)\//,'');
+  list.forEach((m,i)=>{const f=fam(m.id);if((mtab==='all'||mtab==='openrouter'||mtab==='requesty')&&!q&&f!==g){g=f;h+='<div class="mg">'+FAM[f][0]+'</div>';}
+    const prov=/^openrouter\//i.test(m.id)?'<i class="bdg">OpenRouter</i>':/^requesty\//i.test(m.id)?'<i class="bdg">Requesty</i>':/^google-vertex\//i.test(m.id)?'<i class="bdg">Vertex</i>':/^genspark-llm-proxy\//i.test(m.id)?'<i class="bdg">Genspark</i>':'';
+    const sid=m.id.replace(/^(openrouter|requesty|google-vertex|genspark-llm-proxy)\//,'');
     h+='<div class="mo '+(m.id===cur?'cur ':'')+(i===mkb?'kb':'')+'" data-id="'+esc(m.id)+'"><span class="mi f-'+f+'">'+FAM[f][1]+'</span><div class="mt"><b>'+esc(m.name)+'</b><span>'+(m.id===defModel?'<i class="bdg def">默认</i>':'')+prov+'<i class="bdg">'+esc(sid)+'</i>'+(m.vision?'<i class="bdg">👁 看图</i>':'<i class="bdg">仅文字</i>')+(m.ctx?'<i class="bdg">'+ctxs(m.ctx)+' 上下文</i>':'')+'</span></div><span class="ck">'+(m.id===cur?'✓':'')+'</span></div>';});
   $('#mlist').innerHTML=h||'<div class="hint" style="padding:20px;text-align:center">没有匹配的模型</div>';
   const k=$('#mlist .mo.kb');if(k)k.scrollIntoView({block:'nearest'});
@@ -1123,7 +1126,7 @@ $('#wsin').onkeydown=e=>{if(e.key==='Enter')$('#wsgo').click();};
 $('#wspick').onclick=async()=>{$('#wspick').textContent='请在弹出的窗口中选择…';$('#wspick').disabled=true;try{await setWs({pick:true});}finally{$('#wspick').textContent='浏览…';$('#wspick').disabled=false;}};
 
 async function loadModels(){
-  try{const r=await api('/api/models');models=r.models;defModel=r.default;
+  try{const r=await api('/api/models');models=(r.models||[]).filter(m=>!/^requesty\//i.test(m.id)||REQ_MODELS.has(m.id));defModel=r.default;
     const groups={};for(const m of models){const f=/claude/i.test(m.id)?'Claude':/gpt/i.test(m.id)?'GPT':/gemini/i.test(m.id)?'Gemini':/deep-?seek/i.test(m.id)?'DeepSeek':'其他';(groups[f]=groups[f]||[]).push(m);}
     const opt=Object.entries(groups).map(([g,ms])=>'<optgroup label="'+g+'">'+ms.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.name)+(m.vision?'':' · 仅文字')+(m.id===defModel?' ★':'')+'</option>').join('')+'</optgroup>').join('');
     $('#model').innerHTML=opt;$('#c_model').innerHTML='<option value="">默认</option>'+opt;
