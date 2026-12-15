@@ -1,14 +1,35 @@
 // 新版后端适配层：官方 OpenClaw（独立运行时，默认 D:\claw-runtime，网关 28816）
 // 只在用户切换到「官方 OpenClaw」后端时生效；Genspark Claw 后端代码完全不受影响。
 const fs = require('fs'), path = require('path'), { pathToFileURL } = require('url');
-const platform = require('./platform'), { splitAttached } = require('./attach');
+const platform = require('./platform'), { splitAttached, resolveImagePath } = require('./attach');
 
 module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(), port = Number(process.env.CS_OPENCLAW_PORT)||28816 } = {}) {
   const CONNECTOR = path.join(runtimeDir, 'connector', 'gw-new.mjs');
   let gwP = null;
+  const outputWatchers = new Set();
+  function onOutput(fn) {
+    outputWatchers.add(fn);
+    gw().then(g => g.connect()).catch(() => {});
+    return () => outputWatchers.delete(fn);
+  }
   const available = () => fs.existsSync(CONNECTOR);
   function gw() {
-    if (!gwP) gwP = import(pathToFileURL(CONNECTOR).href).then(m => m.createNewGateway({ port }));
+    if (!gwP) gwP = import(pathToFileURL(CONNECTOR).href).then(m => {
+      const g = m.createNewGateway({ port });
+      if (typeof g.on === 'function') g.on(f => {
+        try {
+          if (!f || f.event !== 'chat') return;
+          if (!normalized.has(f)) normalized.set(f, normalize(f));
+          const n = normalized.get(f), p = n && n.payload;
+          if (!p || p.state !== 'final') return;
+          const c = p.message && p.message.content;
+          const text = (Array.isArray(c) ? c.filter(x => x && x.type === 'text').map(x => x.text || '').join('\n') : (typeof c === 'string' ? c : '')).trim();
+          if (!text || /^NO_REPLY$/i.test(text)) return;
+          for (const fn of outputWatchers) { try { fn({ sessionKey: p.sessionKey, runId: p.runId, text, errorMessage: p.errorMessage }); } catch {} }
+        } catch {}
+      });
+      return g;
+    });
     return gwP;
   }
   // 默认 15s 超时：网关卡顿时请求不能一直挂着，否则占满浏览器 6 个连接槽，/api/ping 排不上队 → 误报断线
@@ -163,7 +184,17 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
       let text = textOf(m.content); let attached = [];
       if (m.role === 'user') { text = cleanUser(text); const sa = splitAttached(text); attached = sa.files; text = sa.text; }
       const images = Array.isArray(m.content) ? m.content.filter(c => c.type === 'image' && c.data).map(c => ({ src: 'data:' + (c.mimeType || 'image/png') + ';base64,' + c.data })) : [];
-      for (const p of attached) { if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(p) && !images.some(im => im.path === p)) images.push({ src: '/api/file?path=' + encodeURIComponent(p), path: p }); }
+      for (const p0 of attached) { if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(p0)) { const p = resolveImagePath(p0, runtimeDir); if (fs.existsSync(p) && !images.some(im => im.path === p)) images.push({ src: '/api/file?path=' + encodeURIComponent(p), path: p }); } }
+      if (m.role === 'user' && !images.length) {
+        const media = m.__openclaw && Array.isArray(m.__openclaw.media) ? m.__openclaw.media : [];
+        for (const x of media) {
+          if (!x || (x.kind && x.kind !== 'image') || (x.contentType && !/^image\//i.test(x.contentType))) continue;
+          const name = path.basename(String(x.url || '').replace(/^media:\/\/inbound\//, ''));
+          if (!name) continue;
+          const p = path.join(runtimeDir, 'state', 'media', 'inbound', name);
+          if (fs.existsSync(p) && !images.some(im => im.path === p)) images.push({ src: '/api/file?path=' + encodeURIComponent(p), path: p });
+        }
+      }
       const files = attached.filter(p => !/\.(png|jpe?g|gif|webp|bmp)$/i.test(p)).map(p => ({ path: p, name: platform.baseName(p) }));
       if (m.role === 'user' && tools.length) { out.push({ intermediate:true,id:'tools:'+tools[0].id, role: 'assistant', text: '', images: [], files: [], ts: m.timestamp, tools }); tools = []; byId = {}; }
       if (!text.trim() && !images.length && !files.length) continue;
@@ -364,5 +395,5 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
     });
   }
 
-  return { withdraw, workbench, workAction, available, versions, status, listSessions, transcript, history, prepare, tune, models, setModel, send, abort, subscribe, call };
+  return { withdraw, workbench, workAction, available, versions, status, listSessions, transcript, history, prepare, tune, models, setModel, send, abort, subscribe, call, onOutput };
 };

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>Claw Studio</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="/app/icon_192.png"><link rel="manifest" href="/app/manifest.json"><meta name="theme-color" content="#4f46e5">
 <style>
 :root{
@@ -616,7 +616,72 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 .reply-video strong{flex:1;min-width:100px;overflow-wrap:anywhere}
 .reply-video button{cursor:pointer;color:inherit;background:transparent;border:1px solid var(--bd);border-radius:8px;padding:5px 10px}
 .reply-video button:hover{color:var(--acc);border-color:currentColor}
+
+/* ---------- 手机端适配 ---------- */
+#mmenubtn,#sideoverlay{display:none}
+@media (max-width:900px){
+  body{display:block;overflow:hidden}
+  #side{position:fixed;top:0;left:0;bottom:0;height:100dvh;width:min(86vw,340px);z-index:38;transform:translateX(-105%);transition:transform .22s ease;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);border-right:1px solid var(--bd);box-shadow:none;pointer-events:none}
+  body.side-open #side{transform:translateX(0);box-shadow:0 0 0 1px var(--bd),12px 0 44px rgba(0,0,0,.35);pointer-events:auto}
+  #sideoverlay{display:block;position:fixed;inset:0;z-index:37;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .2s}
+  body.side-open #sideoverlay{opacity:1;pointer-events:auto}
+  #mmenubtn{display:grid;place-items:center;position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 8px);z-index:8;width:36px;height:36px;border:1px solid var(--bd);border-radius:11px;background:var(--panel);color:var(--fg);font-size:18px;line-height:1;box-shadow:var(--shadow);touch-action:manipulation}
+  #side .toolrow button,#side #newbtn,#side .it,#hdr button,.bar button,.bar select{touch-action:manipulation}
+  button,.it,.mo{-webkit-tap-highlight-color:transparent}
+  body.side-open #mmenubtn{display:none}
+  #main{height:100dvh;min-height:0;width:100%;overflow:hidden}
+  #hdr{height:calc(52px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 8px 0 52px;gap:6px}
+  #hdr .t{min-width:24px}
+  #hdr #subb{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #hdr #rawbtn{max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #hdr .k{display:none}
+  #hdr h2{font-size:14px}
+  #deskBtn{padding:5px 7px;font-size:11px}
+  #rawbtn{margin-left:0;padding:0 7px;height:30px;font-size:11px}
+  #subb{padding:0 7px;font-size:11px;margin-left:0}
+  #attlist{margin-left:0}#attlb{height:30px;padding:0 7px;font-size:11px;gap:3px}#attlb span:last-child{display:none}
+  #msgs{min-height:0;padding:14px 12px 16px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 16px,#000 calc(100% - 10px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 16px,#000 calc(100% - 10px),transparent 100%)}
+  #list{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  #q,#wsin,#mq,#desk input,#desk textarea,.modal input,.modal textarea,.modal select{font-size:16px}
+  .m{gap:8px;margin-bottom:16px}
+  .av{width:26px;height:26px;font-size:13px;margin-top:1px}
+  .m.user .bd{max-width:88%}
+  .m.assistant .bd{padding:8px 12px;border-radius:4px 12px 12px 12px}
+  .tx{font-size:14.5px;line-height:1.6}
+  .imgs img{max-width:100%}
+  .imgs img.chatThumb{width:min(58vw,220px);height:auto;min-height:100px}
+  .fcard{min-width:0;max-width:100%}
+  #umap{display:none!important}
+  #comp{padding:4px 8px calc(8px + env(safe-area-inset-bottom))}
+  .box{border-radius:16px}
+  #inp{min-height:46px;max-height:35dvh;padding:12px 14px 4px;font-size:16px;line-height:1.45}
+  .bar{gap:1px;padding:4px 4px 6px}
+  #attb>span,#slashb>span,#cub>span,#wsb .wn{display:none}
+  .bar .tb{height:34px;min-width:34px;padding:0 5px;font-size:15px;gap:0}
+  #mpick{height:34px;max-width:120px;padding:0 6px;gap:5px;font-size:11.5px}
+  #mpick .mn{max-width:68px}
+  #cachet{display:none}
+  #ctxb{height:32px;padding:0 3px;font-size:11px;gap:1px}
+  #ctxb svg{width:19px;height:19px}#ctxb span{display:none}
+  #sendb{width:36px;height:36px;flex-shrink:0;border-radius:11px}
+  #mpop,#wspop,#ctxpop{left:0;right:0;width:auto;max-height:min(60dvh,480px);border-radius:14px}
+  #attpop{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 54px);width:auto;max-height:min(62dvh,480px);border-radius:14px}
+  #slash{left:0;right:0;max-height:45dvh}
+  #toast{bottom:calc(env(safe-area-inset-bottom) + 92px);max-width:88vw;text-align:center}
+  #offline{top:calc(env(safe-area-inset-top) + 8px);max-width:92vw}
+  .modal .card{width:calc(100vw - 12px);max-height:94dvh;border-radius:14px}
+  .modal .mh{padding:12px 14px;gap:6px;flex-wrap:wrap}
+  .modal .mb{padding:8px 14px 20px}
+  #fv .card,#memm .card{width:100vw;height:100dvh;max-height:none;border-radius:0}
+  #desk{inset:8px;width:calc(100vw - 16px);height:calc(100dvh - 16px);border-radius:14px}
+  #desk.wide{width:calc(100vw - 16px)}
+  .hero{padding:0 10px 2vh}
+  .hero h1{font-size:22px}
+  #umpop{width:min(300px,80vw)}
+}
 </style></head><body>
+<button id="mmenubtn" type="button" aria-label="打开会话列表" title="会话列表">☰</button>
+<div id="sideoverlay"></div>
 <aside id="side">
   <div class="brand"><div class="logo" id="homebtn" title="回到首页">🦞</div><div class="nm">Claw Studio<small id="studioBackend">Claw Studio</small></div>
     <button class="ib" id="stbtn" title="自检：检查 Studio 各功能是否正常（升级 Claw 后建议跑一次）">🩺</button><button class="ib" id="usebtn" title="每日 Token 用量">📊</button><button class="ib" id="cronbtn" title="定时任务">⏰</button>
@@ -1310,6 +1375,11 @@ function updateRun(v,p){
         $('#inp').value='';files=[];quote=null;renderQ();renderAtt();autosize();syncSend();
       }
       uncertain.delete(v.key);v.accepted=true;
+    } else if(['pending','consumed'].includes(r.state)){
+      const ls=lastSentGet();
+      if(ls&&ls.key===v.key&&ls.text===$('#inp').value&&Date.now()-ls.at<60000){
+        $('#inp').value='';files=[];quote=null;renderQ();renderAtt();autosize();syncSend();
+      }
     }
   }
   const active=p.inFlight||p.runs?.[0];
@@ -1652,6 +1722,7 @@ setInterval(()=>{const v=historyView;if(currentView(v)&&!document.hidden&&(runId
 window.addEventListener('online',()=>syncHistory(historyView));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncHistory(historyView);});
 async function open(key){
+  document.body.classList.remove('side-open');
   switchDraft(key);resetHistory();
   if(BACKEND!=='new')setTimeout(loadSubs,300);else{clearTimeout(open.subTimer);open.subTimer=setTimeout(loadSubs,400);}
   if(queue.length){queue.length=0;renderQueue();}if(BACKEND!=='new')quote=null;editing=null;if(typeof renderQ==='function')renderQ();$('#main').classList.remove('home');newMode=false;setBusy(null);liveEl=null;
@@ -1974,8 +2045,10 @@ $('#wsgo').onclick=()=>{const v=$('#wsin').value.trim().replace(/^"|"$/g,'');if(
 $('#wsin').onkeydown=e=>{if(e.key==='Enter')$('#wsgo').click();};
 $('#wspick').onclick=async()=>{$('#wspick').textContent='请在弹出的窗口中选择…';$('#wspick').disabled=true;try{await setWs({pick:true});}finally{$('#wspick').textContent='浏览…';$('#wspick').disabled=false;}};
 
+const KEEP_NEW_MODELS=new Set(['deepseek/deepseek-flash','openrouter/deepseek/deepseek-v4.1-flash-1214']);
 async function loadModels(){
-  try{const r=await api('/api/models');models=(r.models||[]).filter(m=>!/^requesty\//i.test(m.id)||REQ_MODELS.has(m.id));defModel=r.default;
+  try{const r=await api('/api/models');const isDeepSeek=m=>/deep-?seek/i.test(m.id)||/deepseek/i.test(m.name||'');models=(r.models||[]).filter(m=>(!/^requesty\//i.test(m.id)||REQ_MODELS.has(m.id))&&(BACKEND!=='new'||!isDeepSeek(m)||KEEP_NEW_MODELS.has(m.id)));
+    defModel=(BACKEND==='new'&&!models.some(m=>m.id===r.default))?((models.find(m=>m.id==='deepseek/deepseek-flash')||models[0]||{}).id||r.default):r.default;
     const groups={};for(const m of models){const f=/claude/i.test(m.id)?'Claude':/gpt/i.test(m.id)?'GPT':/gemini/i.test(m.id)?'Gemini':/deep-?seek/i.test(m.id)?'DeepSeek':'其他';(groups[f]=groups[f]||[]).push(m);}
     const opt=Object.entries(groups).map(([g,ms])=>'<optgroup label="'+g+'">'+ms.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.name)+(m.vision===false?' · 仅文字':'')+(m.id===defModel?' ★':'')+'</option>').join('')+'</optgroup>').join('');
     $('#model').innerHTML=opt;$('#c_model').innerHTML='<option value="">默认</option>'+opt;
@@ -2183,6 +2256,7 @@ async function sendNative(text,draftQuote){
     const body={key,create,submissionId,message:text,files:fl,sessionId:sid,followup:!!runId,model,workspace,thinkingLevel,goalAt,team};
     uncertain.set(slot,{key,submissionId,message:text,team,model,workspace,thinkingLevel,attachments,draft,sid,goalAt});rememberInput(key,submissionId);
     const r=await api('/api/send',body);
+    lastSentSet(origin||key,draft);
     if(create&&team&&r.sessionId){localStorage.setItem(teamStorage(r),team);if(here())newTeam=null;}
     uncertain.delete(slot);rememberInput(key,r.runId||submissionId);
     if(!here()){
@@ -2283,10 +2357,12 @@ $('#sendb').onclick=async()=>{
   if(runId&&!editing&&!text&&!files.length){try{const v=historyView;const r=await api('/api/abort',{key:selKey,runId,sessionId:v?.sid});if(r.aborted===false)toast('该任务已结束或已变更');if(v)syncHistory(v);queue.length&&toast('已停止，排队的 '+queue.length+' 条消息会继续发送');}catch(e){toast('停止失败：'+e.message);}return;}
   return sendMsg();
 };
-$('#newbtn').onclick=()=>{newTeam=null;stagedModel=null;stagedEffort=null;switchDraft('__new__');resetHistory();pendingWs=undefined;setTimeout(loadWs,0);$('#main').classList.remove('home');if(es)es.close();newMode=true;selKey=null;setBusy(null);render();$('#comp').style.display='block';setModelSel(defModel);$('#hdr h2').textContent='新对话';$('#hdr .k').textContent='发送第一条消息后创建';hero(true);$('#inp').focus();};
+$('#newbtn').onclick=()=>{document.body.classList.remove('side-open');newTeam=null;stagedModel=null;stagedEffort=null;switchDraft('__new__');resetHistory();pendingWs=undefined;setTimeout(loadWs,0);$('#main').classList.remove('home');if(es)es.close();newMode=true;selKey=null;setBusy(null);render();$('#comp').style.display='block';setModelSel(defModel);$('#hdr h2').textContent='新对话';$('#hdr .k').textContent='发送第一条消息后创建';hero(true);$('#inp').focus();};
 
-function goHome(){newTeam=null;switchDraft('__new__');resetHistory();if(es)es.close();newMode=true;selKey=null;setBusy(null);if(all.length)render();$('#main').classList.add('home');$('#comp').style.display='block';setModelSel(defModel);hero(false);}
+function goHome(){document.body.classList.remove('side-open');newTeam=null;switchDraft('__new__');resetHistory();if(es)es.close();newMode=true;selKey=null;setBusy(null);if(all.length)render();$('#main').classList.add('home');$('#comp').style.display='block';setModelSel(defModel);hero(false);}
 $('#homebtn').onclick=goHome;
+// ---------- 手机端侧栏抽屉 ----------
+(()=>{const b=document.getElementById('mmenubtn'),ov=document.getElementById('sideoverlay');if(!b||!ov)return;b.onclick=e=>{e.stopPropagation();document.body.classList.toggle('side-open');};ov.onclick=()=>document.body.classList.remove('side-open');document.addEventListener('click',e=>{if(!document.body.classList.contains('side-open'))return;const el=e.target&&e.target.nodeType===1?e.target:e.target&&e.target.parentElement;if(!el||!el.closest)return;const it=el.closest('#list .it');if((it&&!el.closest('.acts'))||el.closest('#newbtn,#homebtn,#side .toolrow button,#side .brand .ib'))document.body.classList.remove('side-open');});})();
 // ---------- 账户 ----------
 async function loadInfo(){
   const beRow='<div class="ln be"><span>后端</span><select id="besel" title="切换 Claw Studio 连接的后端"><option value="new">官方 OpenClaw（新版）</option><option value="dsh">DeepSeek Harness</option><option value="genspark">Genspark Claw</option></select></div>';
@@ -2894,8 +2970,11 @@ setInterval(()=>{if(!document.hidden)load().catch(()=>{});},30000);setInterval((
 // ---- 前端代码更新提醒 ----
 const MY_BUILD=(document.querySelector('meta[name="cs-build"]')||{}).content||'';
 let nbDismissed='';
+function lastSentSet(key,text){try{sessionStorage.csLastSent=JSON.stringify({key:key||null,text:String(text||''),at:Date.now()});}catch{}}
+function lastSentGet(){try{return JSON.parse(sessionStorage.csLastSent||'null');}catch{return null;}}
 function saveDraftAndReload(){
-  try{sessionStorage.csDraft=JSON.stringify({text:$('#inp').value,key:selKey||null,newMode:!!newMode,at:Date.now()});}catch{}
+  const submitting=composerSending||/正在提交|提交至队列/.test($('#delivery').textContent||'');
+  try{if(submitting)sessionStorage.removeItem('csDraft');else sessionStorage.csDraft=JSON.stringify({text:$('#inp').value,key:selKey||null,newMode:!!newMode,at:Date.now()});}catch{}
   location.reload();
 }
 function checkBuild(b){
@@ -2908,7 +2987,9 @@ $('#nbx').onclick=()=>{nbDismissed=$('#newbuild').dataset.b||'';$('#newbuild').s
 (function(){let d=null;try{d=JSON.parse(sessionStorage.csDraft||'null');}catch{}sessionStorage.removeItem('csDraft');
   if(!d||Date.now()-d.at>5*60e3)return;
   setTimeout(async()=>{try{if(d.key&&!d.newMode){await open(d.key);}else if(d.newMode){$('#newbtn').click();}
-    if(d.text){$('#inp').value=d.text;autosize();syncSend();$('#inp').focus();}toast('✅ 已更新到最新版'+(d.text?'，草稿已恢复':''));}catch{}},600);})();
+    const ls=lastSentGet();const already=d.text&&ls&&ls.text===d.text&&(!d.key||ls.key===d.key)&&Date.now()-ls.at<5*60e3;
+    if(d.text&&!already){$('#inp').value=d.text;autosize();syncSend();$('#inp').focus();}
+    toast(already?'✅ 已更新到最新版（已发送草稿未重复恢复）':'✅ 已更新到最新版'+(d.text?'，草稿已恢复':''));}catch{}},600);})();
 // ---- 官方 OpenClaw 新版本弹窗：检查 → 升级（后台、自动回滚）→ 一键重启 Claw Studio ----
 (function(){
   const box=$('#ocupd');if(!box)return;let info=null,poll=null;

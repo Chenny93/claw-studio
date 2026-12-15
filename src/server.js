@@ -11,7 +11,7 @@ const ocUpd = require('./oc-update')();
 const memHealth = require('./memhealth');
 const perf = require('./perf');   // 官方最新 OpenClaw（可选后端）
 const platform = require('./platform');
-const { splitAttached, findImagePaths } = require('./attach');
+const { splitAttached, findImagePaths, resolveImagePath } = require('./attach');
 const C = require('./config');
 const { STATE, SDIR, WORKSPACE, LOGDIR, CLAW_EXE, ASAR, PORT } = C;
 fs.mkdirSync(C.DATA_DIR, { recursive: true });
@@ -72,7 +72,7 @@ function parseEntry(e) {
   if (role === 'user') { text = cleanUser(text); const s = splitAttached(text); text = s.text; attached = s.files; }
   const paths = findImagePaths(text + '\n' + attached.join('\n'));
   // 内嵌 base64 图片通常与 [Attached files] 里的路径一一对应；有内嵌就不重复显示路径图
-  if (!images.length) for (const p of paths) images.push({ src: '/api/file?path=' + encodeURIComponent(p), path: p });
+  if (!images.length) for (const p0 of paths) { const p = resolveImagePath(p0, NEW_RT); images.push({ src: '/api/file?path=' + encodeURIComponent(p), path: p }); }
   const files = attached.filter(p => !IMG_EXT.test(p)).map(p => { let size = null; try { size = fs.statSync(p).size; } catch {} return { path: p, name: platform.baseName(p), size }; });
   return { role, text, images, files, ts: e.timestamp };
 }
@@ -1182,6 +1182,32 @@ function gskVersions() {
   const rd = p => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
   return { bundled: (rd(GSK_PKG) || {}).version || null, latest: (rd(path.join(require('os').homedir(), '.genspark-tool-cli', 'update-meta.json')) || {}).latest_version || null };
 }
+
+// ---- 微信镜像：把 Claw Studio 每个最终回复转发到已登录的微信 ----
+const wechatMirror = (() => {
+  try {
+    const m = require('./wechat-mirror')({ runtimeDir: NEW_RT, dataDir: C.DATA_DIR });
+    if (!m.resolveTarget()) return null;
+    newBackend.onOutput(async out => {
+      const key = String(out.sessionKey || '');
+      if (!/^agent:main:/.test(key)) return;
+      if (/openclaw-weixin|weixin|wechat/i.test(key)) return;
+      if (/:(?:studio-|cron:|subagent:)/.test(key)) return;
+      let title = '';
+      try {
+        const d = await newBackend.call('sessions.describe', { key }, 5000);
+        const sid = d && (d.sessionId || (d.session && d.session.sessionId));
+        if (sid) {
+          const tf = path.join(C.DATA_DIR, 'openclaw-titles-v1.json');
+          const t = JSON.parse(fs.readFileSync(tf, 'utf8'));
+          title = t[sid] || '';
+        }
+      } catch {}
+      m.mirror(title, out.text, key + '|' + (out.runId || out.text.slice(0, 80)));
+    });
+    return m;
+  } catch (e) { try { console.warn('wechat mirror init failed:', e.message); } catch {} return null; }
+})();
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
