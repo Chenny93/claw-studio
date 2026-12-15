@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { GatewayClient } from '@openclaw/gateway-client';
 
-const R = process.env.CS_RUNTIME || 'D:\\claw-runtime';
+const R = process.env.CS_RUNTIME || (process.platform === 'win32' ? 'D:\\claw-runtime' : '/opt/claw-runtime');
 const DIR = path.join(R, 'state', 'claw-studio');
 const ID_FILE = path.join(DIR, 'device-identity.json');
 const TOK_FILE = path.join(DIR, 'device-token.json');
@@ -68,7 +68,7 @@ export function createNewGateway({ port = 28816, onEvent, log = () => {} } = {})
       url: 'ws://127.0.0.1:' + port, origin: 'http://127.0.0.1:' + port,
       token: env.OPENCLAW_GATEWAY_TOKEN,
       clientName: 'webchat-ui', clientDisplayName: 'Claw Studio', clientVersion: '1.2.0',
-      mode: 'webchat', role: 'operator', scopes: SCOPES, platform: 'win32', deviceFamily: 'desktop',
+      mode: 'webchat', role: 'operator', scopes: SCOPES, platform: process.platform === 'win32' ? 'win32' : process.platform, deviceFamily: 'desktop',
       caps: ['tool-events', 'exec-approvals', 'approvals'],
       minProtocol: 4, maxProtocol: 4,
       hostDeps,

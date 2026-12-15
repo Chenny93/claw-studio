@@ -1,0 +1,18 @@
+[Unit]
+Description=Claw Studio OpenClaw Gateway (28816)
+After=network.target
+
+[Service]
+Type=simple
+Environment=CS_RUNTIME=/opt/claw-runtime
+Environment=OPENCLAW_STATE_DIR=/opt/claw-runtime/state
+Environment=CS_OPENCLAW_PORT=28816
+ExecStart=/opt/claw-runtime/bin/run-gateway.sh
+Restart=always
+RestartSec=3
+TimeoutStopSec=25
+KillMode=control-group
+LimitNOFILE=65535
+
+[Install]
+WantedBy=default.target

@@ -19,6 +19,7 @@ $PrefBe = if ($env:CS_BACKEND) { $env:CS_BACKEND } elseif ($Settings -and $Setti
 $WantGenspark = [bool]($Settings -and $Settings.startGenspark -eq $true -and $PrefBe -eq 'genspark')
 
 $ClawRoot = Join-Path $env:APPDATA 'Genspark Claw'
+if ($WantGenspark) {
 $StateDir = $env:CLAW_STATE_DIR
 if (-not $StateDir) {
   $StateDir = Get-ChildItem (Join-Path $ClawRoot 'users') -Directory -ErrorAction SilentlyContinue |
@@ -34,8 +35,9 @@ if (-not $ClawExe -or -not (Test-Path $ClawExe)) {
   $c = Get-ChildItem "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles", "${env:ProgramFiles(x86)}", 'D:\software' -Filter 'Genspark Claw.exe' -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($c) { $ClawExe = $c.FullName }
 }
+} else { $ClawExe = $null }
 $RuntimeDir = if ($env:CS_RUNTIME) { $env:CS_RUNTIME } else { 'D:\claw-runtime' }
-$IndepNode = @($env:CLAW_STUDIO_NODE, (Join-Path $RuntimeDir 'node\node.exe')) + @((Get-Command node.exe -ErrorAction SilentlyContinue).Source) |
+$IndepNode = (@($env:CLAW_STUDIO_NODE, (Join-Path $RuntimeDir 'node\node.exe')) + @((Get-Command node.exe -ErrorAction SilentlyContinue).Source)) |
   Where-Object { $_ -and (Test-Path $_) -and ($_ -notlike '*Genspark Claw*') } | Select-Object -First 1
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -67,7 +69,7 @@ if (-not $IndepNode -and (-not $ClawExe -or -not (Test-Path $ClawExe))) {
 
 # ---------- 1. 独立 OpenClaw 网关（端口 28816，无窗口后台启动） ----------
 $IndepGw = if ($env:CLAW_INDEP_GW_SCRIPT) { $env:CLAW_INDEP_GW_SCRIPT } else { Join-Path $RuntimeDir 'run-gateway.ps1' }
-$IndepPort = 28816
+$IndepPort = if ($env:CS_OPENCLAW_PORT) { [int]$env:CS_OPENCLAW_PORT } else { 28816 }
 if ((Test-Path $IndepGw) -and -not (PortUp $IndepPort)) {
   Show-Splash '正在启动独立 OpenClaw 网关…'
   Start-Process -FilePath "$env:SystemRoot\System32\conhost.exe" -ArgumentList '--headless',"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe",'-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$IndepGw`"" -WindowStyle Hidden

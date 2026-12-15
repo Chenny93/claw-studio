@@ -5,10 +5,13 @@
 const http = require('http'), fs = require('fs'), path = require('path'), net = require('net');
 const gw = require('./gw');
 const newBackend = require('./backend-new')();
+const team=require('./genteam');
 const dshBackend = require('./backend-dsh')();
 const ocUpd = require('./oc-update')();
 const memHealth = require('./memhealth');
 const perf = require('./perf');   // 官方最新 OpenClaw（可选后端）
+const platform = require('./platform');
+const { splitAttached, findImagePaths } = require('./attach');
 const C = require('./config');
 const { STATE, SDIR, WORKSPACE, LOGDIR, CLAW_EXE, ASAR, PORT } = C;
 fs.mkdirSync(C.DATA_DIR, { recursive: true });
@@ -18,7 +21,7 @@ const GSK_PKG = path.join(C.CLAW_ROOT, 'bundled-resources', 'openclaw', 'node_mo
 function applyClawEnv(exe) {
   exe = exe || process.execPath;
   if (!process.env.GENCLAW_ELECTRON_BIN && exe) process.env.GENCLAW_ELECTRON_BIN = exe;   // Claw 的 node.cmd / gsk 包装脚本需要它
-  try {
+  if (process.platform === 'win32') try {
     const bin = path.join(process.env.APPDATA || '', 'Genspark Claw', 'bin');
     const gskBin = path.join(process.env.APPDATA || '', 'Genspark Claw', 'bundled-resources', 'openclaw', 'node_modules', '.bin');
     const parts = (process.env.PATH || '').split(';');
@@ -40,7 +43,7 @@ const saveMeta = m => { const tmp = META + '.tmp'; fs.writeFileSync(tmp, JSON.st
 const loadIndex = () => { try { return JSON.parse(fs.readFileSync(path.join(SDIR, 'sessions.json'), 'utf8')); } catch { return {}; } };
 function gensparkGwPort() { if (+process.env.CLAW_GW_PORT) return +process.env.CLAW_GW_PORT; try { return JSON.parse(fs.readFileSync(path.join(STATE, 'genclaw.json'), 'utf8')).port || 28815; } catch { return 28815; } }
 function portOpen(p, ms = 250) { return new Promise(r => { const s = net.connect(p, '127.0.0.1'); const done = v => { try { s.destroy(); } catch {} r(v); }; s.setTimeout(ms, () => done(false)); s.once('connect', () => done(true)); s.once('error', () => done(false)); }); }
-function studioSettingsPath() { const d = path.join(process.env.LOCALAPPDATA || path.join(require('os').homedir(), 'AppData', 'Local'), 'ClawStudio'); try { fs.mkdirSync(d, { recursive: true }); } catch {} return path.join(d, 'settings.json'); }
+function studioSettingsPath() { try { fs.mkdirSync(C.DATA_DIR, { recursive: true }); } catch {} return path.join(C.DATA_DIR, 'settings.json'); }
 function readStudioPrefs() { try { return JSON.parse(fs.readFileSync(studioSettingsPath(), 'utf8')) || {}; } catch { return {}; } }
 function writeStudioPrefs(patch) { const cur = readStudioPrefs(); for (const k of ['backend', 'startGenspark', 'browser']) if (patch[k] !== undefined) cur[k] = patch[k]; const f = studioSettingsPath(), tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(cur, null, 2), 'utf8'); fs.renameSync(tmp, f); return cur; }
 
@@ -55,20 +58,7 @@ function cleanUser(t) {
   t = t.replace(/^\s*\[[A-Z][a-z]{2} \d{4}-\d{2}-\d{2} \d{2}:\d{2}[^\]]*\]\s*/, '');
   return t.trim();
 }
-// 把 "[Attached files]\n路径..." 拆出来，单独以文件卡片显示
-function splitAttached(t) {
-  const i = t.indexOf('[Attached files]');
-  if (i < 0) return { text: t, files: [] };
-  const files = t.slice(i + 16).split('\n').map(s => s.trim()).filter(s => /^[A-Za-z]:\\/.test(s));
-  return { text: t.slice(0, i).trim(), files };
-}
-// 从文本里找出存在于磁盘上的本地图片路径（如 [Attached files] / MEDIA: 行）
-function findImagePaths(t) {
-  const out = new Set();
-  const re = /(?:MEDIA:)?([A-Za-z]:\\[^\r\n"<>|*?]+?\.(?:png|jpe?g|gif|webp|bmp))/gi;
-  let m; while ((m = re.exec(t))) { const p = m[1].replace(/\\\\/g, '\\'); try { if (fs.statSync(p).isFile()) out.add(p); } catch {} }
-  return [...out];
-}
+// splitAttached / findImagePaths moved to ./attach (cross-platform path parsing)
 function parseEntry(e) {
   const msg = e.message; const role = msg.role;
   let text = '', images = [];
@@ -83,7 +73,7 @@ function parseEntry(e) {
   const paths = findImagePaths(text + '\n' + attached.join('\n'));
   // 内嵌 base64 图片通常与 [Attached files] 里的路径一一对应；有内嵌就不重复显示路径图
   if (!images.length) for (const p of paths) images.push({ src: '/api/file?path=' + encodeURIComponent(p), path: p });
-  const files = attached.filter(p => !IMG_EXT.test(p)).map(p => { let size = null; try { size = fs.statSync(p).size; } catch {} return { path: p, name: p.split('\\').pop(), size }; });
+  const files = attached.filter(p => !IMG_EXT.test(p)).map(p => { let size = null; try { size = fs.statSync(p).size; } catch {} return { path: p, name: platform.baseName(p), size }; });
   return { role, text, images, files, ts: e.timestamp };
 }
 // 工具调用：assistant.toolCall + toolResult 按顺序归到下一条 Claw 文字回复上（截断，避免前端过大）
@@ -335,11 +325,7 @@ function syncWsForSession(key, explicit) {
   } catch (e) { console.error('syncWs', e.message); }
 }
 function pickFolder(initial) {
-  // Windows 原生文件夹选择窗口（置顶显示）
-  const ps = `Add-Type -AssemblyName System.Windows.Forms;$f=New-Object System.Windows.Forms.Form;$f.TopMost=$true;$f.ShowInTaskbar=$false;$f.WindowState='Minimized';$f.Show();$f.Hide();$d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.Description='选择 Claw 的工作区文件夹';$d.ShowNewFolderButton=$true;${initial ? "$d.SelectedPath='" + initial.replace(/'/g, "''") + "';" : ''}if($d.ShowDialog($f) -eq 'OK'){[Console]::OutputEncoding=[Text.Encoding]::UTF8;Write-Output $d.SelectedPath}`;
-  return new Promise(resolve => {
-    require('child_process').execFile('powershell.exe', ['-NoProfile', '-STA', '-Command', ps], { encoding: 'utf8', timeout: 600000, windowsHide: false }, (err, out) => resolve((out || '').trim() || null));
-  });
+  return platform.pickDirectory(initial);
 }
 
 // ---------- 每日 token 用量 ----------
@@ -394,6 +380,7 @@ function getSelftest() { if (!selftestFn) selftestFn = require('./selftest')({ g
 async function runSelftest(deep) { const r = await getSelftest()(deep); fs.writeFileSync(SELFTEST_FILE, JSON.stringify(r, null, 2)); return r; }
 // 启动 20 秒后：如果 Claw / OpenClaw 版本和上次自检时不同，自动跑一次（只读，不花 token）
 setTimeout(async () => {
+  if(readStudioPrefs().backend!=='genspark')return;
   try { let last = {}; try { last = JSON.parse(fs.readFileSync(SELFTEST_FILE, 'utf8')); } catch {}
     const h = await gw.connect(); clawVersion = null;
     const cur = { claw: getClawVersion(), openclaw: h.server && h.server.version };
@@ -403,7 +390,7 @@ setTimeout(async () => {
 
 
 // ===================== v1.1.0：子任务 / 记忆 / 日志 =====================
-const STUDIO_DATA = path.join(process.env.LOCALAPPDATA || '', 'ClawStudio');
+const STUDIO_DATA = C.DATA_DIR;
 const liveRuns = new Map();   // sessionKey -> { runId, startedAt, tool }
 let liveHooked = false;
 function hookLive() {
@@ -458,15 +445,9 @@ let pidStartCache = { at: 0, map: {} };
 function pidStartTimes(pids) {
   if (!pids.length) return {};
   if (Date.now() - pidStartCache.at < 15000 && pids.every(p => p in pidStartCache.map)) return pidStartCache.map;
-  const map = {};
-  try {
-    const out = require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-Command',
-      'Get-CimInstance Win32_Process -Filter "' + pids.map(p => 'ProcessId=' + (+p)).join(' or ') + '" | ForEach-Object { "$($_.ProcessId) $([DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds())" }'],
-      { encoding: 'utf8', windowsHide: true, timeout: 8000 });
-    for (const line of out.split(/\r?\n/)) { const m = line.trim().match(/^(\d+) (\d+)$/); if (m) map[+m[1]] = +m[2]; }
-    for (const p of pids) if (!(p in map)) map[p] = null;   // 查不到 = 进程不存在
-  } catch { for (const p of pids) map[p] = undefined; }      // 查询失败 = 未知，退回只用 pidAlive
-  pidStartCache = { at: Date.now(), map }; return map;
+  const map = platform.pidStartTimes(pids);
+  pidStartCache = { at: Date.now(), map };
+  return map;
 }
 function scanBg(file, key) {
   let st; try { st = fs.statSync(file); } catch { return []; }
@@ -647,7 +628,7 @@ const routes = {
     if (!st.isFile()) return send(res, 400, { error: '不是文件' });
     const ext = (p.split('.').pop() || '').toLowerCase();
     const TYPES = { pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', csv: 'text/plain; charset=utf-8', log: 'text/plain; charset=utf-8', json: 'application/json; charset=utf-8', ipynb: 'application/json; charset=utf-8', py: 'text/plain; charset=utf-8', js: 'text/plain; charset=utf-8', html: 'text/plain; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', mp3: 'audio/mpeg', wav: 'audio/wav' };
-    const name = p.split('\\').pop();
+    const name = platform.baseName(p);
     res.writeHead(200, { 'Content-Type': dl ? 'application/octet-stream' : (TYPES[ext] || 'application/octet-stream'), 'Content-Length': st.size,
       'Content-Disposition': (dl ? 'attachment' : 'inline') + "; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
     fs.createReadStream(p).pipe(res);
@@ -655,16 +636,20 @@ const routes = {
   'POST /api/open': async (u, res, req) => {
     const { path: p, reveal } = JSON.parse(await readBody(req));
     if (!p || !fs.existsSync(p)) return send(res, 404, { error: '文件不存在或已被移动' });
-    const cp = require('child_process');
-    if (reveal) cp.spawn('explorer.exe', ['/select,', p], { detached: true, stdio: 'ignore' }).unref();
-    else cp.spawn('cmd.exe', ['/c', 'start', '""', p], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    platform.openPath(p, !!reveal);
     send(res, 200, { ok: true });
   },
   'GET /api/file': (u, res) => {
     const p = u.searchParams.get('path') || '';
     if (!IMG_EXT.test(p)) return send(res, 403, { error: '只允许图片' });
-    try { const b = fs.readFileSync(p); res.writeHead(200, { 'Content-Type': MIME[p.split('.').pop().toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'max-age=3600' }); res.end(b); }
-    catch { send(res, 404, { error: 'not found' }); }
+    const stream=fs.createReadStream(p);
+    res.once('close',()=>stream.destroy());
+    stream.once('error',()=>{if(!res.headersSent)send(res,404,{error:'not found'});else res.destroy();});
+    stream.once('open',()=>{
+      if(res.destroyed)return stream.destroy();
+      res.writeHead(200,{'Content-Type':MIME[p.split('.').pop().toLowerCase()]||'application/octet-stream','Cache-Control':'private, max-age=3600'});
+      stream.pipe(res);
+    });
   },
   'GET /api/info': async (u, res) => {
     let oc = null; try { const h = await gw.connect(); oc = h.server && h.server.version; } catch {}
@@ -796,7 +781,7 @@ const routes = {
   'POST /api/openurl': async (u, res, req) => {
     const { url } = JSON.parse(await readBody(req));
     if (!/^https?:\/\//i.test(url || '')) return send(res, 400, { error: '只能打开 http/https 链接' });
-    require('child_process').spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore' }).unref();
+    platform.openUrl(url);
     send(res, 200, { ok: true });
   },
   // 全文搜索：所有会话的所有用户/Claw 消息（不区分大小写），返回每个会话的命中数和前几条片段
@@ -824,7 +809,7 @@ const routes = {
     const it = listBg(168).find(x => x.pid === +pid && x.key === key && x.session === session);
     if (!it) return send(res, 404, { error: '没有找到这个后台任务（只能结束 Claw 启动的后台命令）' });
     if (!it.running) return send(res, 400, { error: '它已经结束了' });
-    require('child_process').execFile('taskkill.exe', ['/PID', String(it.pid), '/T', '/F'], { windowsHide: true }, (err, out, er) => send(res, err ? 500 : 200, err ? { error: (er || err.message).toString().trim() } : { ok: true }));
+    platform.killTree(it.pid, (err, detail) => send(res, err ? 500 : 200, err ? { error: (detail || err.message).toString().trim() } : { ok: true }));
   },
   'GET /api/approvals': (u, res) => { hookApprovals(); gw.connect().catch(() => {}); send(res, 200, listApprovals()); },
   'POST /api/approvals/resolve': async (u, res, req) => {
@@ -891,10 +876,10 @@ const routes = {
   }
 };
 
-applyClawEnv(CLAW_EXE);
+if(readStudioPrefs().backend==='genspark')applyClawEnv(CLAW_EXE);
 
 // ===== 2026-12-12 parity helpers for the "new" backend =====
-const NEW_RT = process.env.CS_RUNTIME || 'D:\\claw-runtime';
+const NEW_RT = platform.runtimeDir();
 function NEW_WS() { try { const c = JSON.parse(fs.readFileSync(path.join(NEW_RT, 'state', 'openclaw.json'), 'utf8')); return (c.agents && c.agents.defaults && c.agents.defaults.workspace) || path.join(NEW_RT, 'workspace'); } catch { return path.join(NEW_RT, 'workspace'); } }
 function newMemPath(rel) { const W = NEW_WS(), p = path.resolve(W, String(rel || ''));
   if (!p.toLowerCase().startsWith(path.resolve(W).toLowerCase() + path.sep) || !p.toLowerCase().endsWith('.md')) throw new Error('只允许编辑工作区内的 .md 文件'); return p; }
@@ -912,6 +897,12 @@ async function newTurns(key, sinceMs) {
     t.cold = !!(prev && prev.ctx > 5000 && cr < 0.3 * prev.ctx); out.push(t); prev = { end, ctx, model: m.model }; sinceUser = false;
   }
   return out;
+}
+// Coalesce concurrent read-only panels; never reuse a cached process list for Stop.
+const pendingReads=new Map();
+function shareRead(key,read){
+  if(!pendingReads.has(key))pendingReads.set(key,Promise.resolve().then(read).finally(()=>pendingReads.delete(key)));
+  return pendingReads.get(key);
 }
 async function newBg(hours) {
   const since = Date.now() - hours * 3600e3, out = [];
@@ -935,13 +926,14 @@ async function newBg(hours) {
 }
 // Windows user env vars set after this server started (setx) are not in process.env: read HKCU\Environment (reg.exe, hidden).
 function userEnv(name) { if (process.env[name]) return process.env[name];
+  if (process.platform !== 'win32') return '';
   try { const out = require('child_process').execFileSync('reg.exe', ['query', 'HKCU\\Environment', '/v', name], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
     const m = out.match(new RegExp(name + '\\s+REG_\\w+\\s+(.+)')); return m ? m[1].trim() : ''; } catch { return ''; } }
 async function translateTextDS(text, to) {
   trProxy();
   const key = require('crypto').createHash('sha256').update('ds\0' + to + '\0' + text).digest('hex');
   const m = trLoad(); if (m.has(key)) { const v = m.get(key); m.delete(key); m.set(key, v); return { text: v, cached: true }; }
-  const apiKey = userEnv('DEEPSEEK_API_KEY'); if (!apiKey) throw new Error('没有找到 DEEPSEEK_API_KEY（Windows 用户环境变量），无法翻译');
+  const apiKey = userEnv('DEEPSEEK_API_KEY'); if (!apiKey) throw new Error('没有找到 DEEPSEEK_API_KEY（进程环境变量或 state/.env），无法翻译');
   const lang = to === 'zh' ? '简体中文' : 'English';
   const prompt = 'Translate the following Markdown message into ' + lang + '.\nRules: output ONLY the translation; keep Markdown structure exactly (headings, lists, tables, bold); do NOT translate or change anything inside code blocks or inline code, file paths, URLs, commands, numbers, or proper names of tools/products; keep emoji.\n\n<<<MESSAGE\n' + text + '\nMESSAGE>>>';
   const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 90000);
@@ -970,17 +962,24 @@ const newRoutes = {
   // 每日用量 → 网关 usage.cost（独立后端的真实账单，含美元）
   'GET /api/usage': async (u, res) => {
     const days = Math.min(90, +u.searchParams.get('days') || 30);
-    const r = await newBackend.call('usage.cost', { days }, 30000); const by = {};
-    for (const d of r.daily || []) by[d.date] = { input: d.input || 0, output: d.output || 0, cache: (d.cacheRead || 0) + (d.cacheWrite || 0), calls: 0, models: {}, cost: d.totalCost || 0 };
+    const r = await shareRead('usage:'+days,()=>newBackend.call('usage.cost', { days }, 30000)); const by = {};
+    for (const d of r.daily || []) by[d.date] = {
+      input:(d.input||0)+(d.cacheWrite||0), output:d.output||0, cache:d.cacheRead||0,
+      cacheWrite:d.cacheWrite||0, cost:d.totalCost??null, missing:d.missingCostEntries||0,
+      unmeasured:d.cacheUnmeasuredInput||0, models:{}
+    };
     const out = []; const now = new Date();
-    for (let i = days - 1; i >= 0; i--) { const d = new Date(now); d.setDate(d.getDate() - i); const k = dayKey(d); out.push(Object.assign({ date: k }, by[k] || { input: 0, output: 0, cache: 0, calls: 0, models: {}, cost: 0 })); }
+    for (let i=days-1;i>=0;i--) {
+      const d=new Date(now); d.setDate(d.getDate()-i); const k=dayKey(d);
+      out.push({date:k,...(by[k]||{input:0,output:0,cache:0,models:{},cost:null,missing:0,unmeasured:0})});
+    }
     send(res, 200, out);
   },
   // 缓存命中率 / 速度（单会话）→ 由 chat.history 里每条回复的 usage 计算
   'GET /api/perf': async (u, res) => {
-    const key = u.searchParams.get('key'); const ttl = perf.calibrateTtl(SDIR);
+    const key = u.searchParams.get('key'); const ttl = {}; // Never scan legacy JSONL for OpenClaw cache timing.
     if (!key) return send(res, 200, { ttl, session: null });
-    const turns = await newTurns(key);
+    const turns = await shareRead('perf:'+key,()=>newTurns(key));
     send(res, 200, { ttl, session: perf.summarize(turns), last: turns[turns.length - 1] || null, reasons: [],
       recent: turns.slice(-40).map(t => ({ at: t.at, hit: +t.hit.toFixed(3), cold: t.cold, in: t.input, cr: t.cacheRead, out: t.output, dur: t.dur, model: t.model, gap: t.gapMin == null ? null : +t.gapMin.toFixed(2) })) });
   },
@@ -994,18 +993,18 @@ const newRoutes = {
     perfModelCache[ck] = { t: Date.now(), v }; send(res, 200, v);
   },
   // 子任务 → 网关会话列表里的 :subagent: 行
-  'GET /api/subagents': async (u, res) => {
-    const parent = u.searchParams.get('parent') || '';
-    const l = await newBackend.call('sessions.list', { limit: 500, archived: 'all' }, 60000);
-    send(res, 200, (l.sessions || []).filter(s => /:subagent:/.test(s.key)).map(s => ({ key: s.key, label: s.label || s.displayName || '', parent: s.spawnedBy || s.parentSessionKey || '',
-      role: '', depth: 1, updatedAt: s.updatedAt || 0, tokens: s.totalTokens || 0, model: s.model || '',
-      status: s.hasActiveRun ? 'running' : s.abortedLastRun ? 'aborted' : s.status === 'error' ? 'error' : 'done', tool: '', startedAt: s.hasActiveRun ? (s.startedAt || null) : null, task: s.displayName || '', result: '', error: '' }))
-      .filter(s => !parent || s.parent === parent).sort((a, b) => (a.status === 'running' ? 0 : 1) - (b.status === 'running' ? 0 : 1) || b.updatedAt - a.updatedAt));
+  'GET /api/genteam': async(u,res)=>send(res,200,await shareRead('genteam-options',()=>team.options(newBackend))),
+  'GET /api/genteam/usage': async(u,res)=>{
+    const days=Math.min(90,Math.max(1,Math.trunc(+u.searchParams.get('days')||14)));
+    const rows=await shareRead('native-list',()=>team.list(newBackend));
+    send(res,200,team.usage(rows,days,NEW_RT));
   },
-  'POST /api/subagents/abort': async (u, res, req) => {
-    const { key } = JSON.parse(await readBody(req)); if (!String(key || '').includes(':subagent:')) return send(res, 400, { error: '只能停止子任务' });
-    await newBackend.call('chat.abort', { sessionKey: key }); send(res, 200, { ok: true });
+  'GET /api/subagents': async (u,res)=>{
+    const parent=u.searchParams.get('parent');
+    const rows=await shareRead('native-list',()=>team.list(newBackend));
+    send(res,200,rows.filter(s=>s.key.includes(':subagent:')).map(team.child).filter(s=>!parent||s.parent===parent).sort((a,b)=>Number(b.status==='running')-Number(a.status==='running')||b.updatedAt-a.updatedAt));
   },
+  'POST /api/subagents/abort': async(u,res,req)=>send(res,200,await team.stop(newBackend,JSON.parse(await readBody(req)))),
   // 执行审批：当前待审批列表
   'GET /api/approvals': async (u, res) => { const r = await newBackend.call('exec.approval.list', {}, 20000); send(res, 200, Array.isArray(r) ? r : (r.approvals || r.items || [])); },
   // 日志：网关日志读独立网关的
@@ -1069,13 +1068,13 @@ const newRoutes = {
   },
   // 后台任务：扫描近 N 小时会话里还在运行的后台 exec
   'GET /api/bg': async (u, res) => {
-    const hours = Math.min(168, +u.searchParams.get('hours') || 24); send(res, 200, { runs: [], procs: await newBg(hours) });
+    const hours = Math.min(168, +u.searchParams.get('hours') || 24); send(res, 200, { runs: [], procs: await shareRead('bg:'+hours,()=>newBg(hours)) });
   },
   'POST /api/bg/kill': async (u, res, req) => {
     const { pid, key, session } = JSON.parse(await readBody(req));
     const it = (await newBg(168)).find(x => x.pid === +pid && x.key === key && x.session === session);
     if (!it) return send(res, 404, { error: '没有找到这个后台任务' }); if (!it.running) return send(res, 400, { error: '它已经结束了' });
-    require('child_process').execFile('taskkill.exe', ['/PID', String(it.pid), '/T', '/F'], { windowsHide: true }, (err, out, er) => send(res, err ? 500 : 200, err ? { error: (er || err.message).toString().trim() } : { ok: true }));
+    platform.killTree(it.pid, (err, detail) => send(res, err ? 500 : 200, err ? { error: (detail || err.message).toString().trim() } : { ok: true }));
   },
   // 翻译：不再用 Genspark 的 Gemini 代理，改用你自己的 DeepSeek key
   'POST /api/translate': async (u, res, req) => {
@@ -1118,36 +1117,63 @@ const newRoutes = {
     try { fs.writeFileSync(stFile, JSON.stringify(out, null, 2)); } catch {}
     send(res, 200, out);
   },
-  'GET /api/sessions': async (u, res) => send(res, 200, await newBackend.listSessions()),
+  'GET /api/sessions': async (u, res) => send(res, 200, await shareRead('sessions',()=>newBackend.listSessions())),
   'GET /api/transcript': async (u, res) => send(res, 200, await newBackend.transcript(u.searchParams.get('key'))),
+  'GET /api/workbench': async(u,res)=>send(res,200,await newBackend.workbench(u.searchParams.get('key'))),
+  'POST /api/workbench': async(u,res,req)=>send(res,200,await newBackend.workAction(JSON.parse(await readBody(req)))),
+  'POST /api/queue/withdraw': async(u,res,req)=>send(res,200,await newBackend.withdraw(JSON.parse(await readBody(req)))),
+  'POST /api/session-controls': async (u,res,req) => {
+    const body=JSON.parse(await readBody(req));
+    send(res,200,await newBackend.tune(body));
+  },
+  'GET /api/history': async (u,res) => {
+    const q=u.searchParams;
+    const args=[q.get('key'),q.get('cursor'),q.getAll('input'),q.get('finalOnly')==='1',q.get('activity')==='1'];
+    const page=await shareRead('history:'+JSON.stringify(args),()=>newBackend.history(...args));
+    if(!res.destroyed)send(res,200,page);
+  },
   'GET /api/models': async (u, res) => send(res, 200, await newBackend.models()),
-  'POST /api/model': async (u, res, req) => { const { key, model } = JSON.parse(await readBody(req)); await newBackend.setModel(key, model); send(res, 200, { ok: true }); },
-  'POST /api/abort': async (u, res, req) => { const { key } = JSON.parse(await readBody(req)); await newBackend.abort(key); send(res, 200, { ok: true }); },
+  'POST /api/model': async (u, res, req) => { const { key, model, sessionId } = JSON.parse(await readBody(req)); await newBackend.setModel(key, model, sessionId); send(res, 200, { ok: true }); },
+  'POST /api/abort': async (u, res, req) => { const { key,runId,sessionId } = JSON.parse(await readBody(req)); const result=await newBackend.abort(key,runId,sessionId); send(res, 200, { ok: true, ...result }); },
   'GET /api/skills': async (u, res) => { const s = await newBackend.call('skills.status', {}); send(res, 200, (s.skills || []).filter(k => k.eligible && !k.disabled).map(k => ({ name: k.name, description: k.description }))); },
   'GET /api/cron': async (u, res) => send(res, 200, await newBackend.call('cron.list', { includeDisabled: true })),
   'POST /api/approvals/resolve': async (u, res, req) => { const { id, decision } = JSON.parse(await readBody(req)); await newBackend.call('exec.approval.resolve', { id, decision }); send(res, 200, { ok: true }); },
   'GET /api/ctxcost': async (u, res) => { let last = null; try { const h = await newBackend.call('chat.history', { sessionKey: u.searchParams.get('key'), limit: 40 }, 20000); for (const m of h.messages || []) if (m.role === 'assistant' && m.usage) last = Object.assign({}, m.usage, { at: m.timestamp || 0, model: m.model || '' }); } catch {} send(res, 200, { report: null, last }); },
-  'GET /api/info': async (u, res) => { const st = await newBackend.status(); send(res, 200, { claw: getClawVersion(), openclaw: st.server || st.openclaw, update: null, clawUpdate: getClawUpdate(), credit: getCredit(), gsk: { current: st.gsk, latest: gskVersions().latest }, backend: 'new', backendState: st.state, backendError: st.error }); },
+  'GET /api/info': async(u,res)=>{const st=await newBackend.status();send(res,200,{openclaw:st.server||st.openclaw,backend:'new',backendState:st.state,backendError:st.error});},
   'POST /api/send': async (u, res, req) => {
-    const body = JSON.parse(await readBody(req)); let { key, message, files, model } = body; const isNewKey = !key;
-    files = Array.isArray(files) ? files.slice(0, 20) : [];
-    if ((!message || !message.trim()) && !files.length) return send(res, 400, { error: '消息为空' });
-    if (!key) key = 'agent:main:studio-' + Date.now();
-    if (isNewKey && body.workspace && fs.existsSync(body.workspace)) { try { await newBackend.call('sessions.create', { key, cwd: body.workspace }, 30000); } catch (e) { console.log('new-backend cwd create failed:', e.message); } }
-    if (model) { try { await newBackend.setModel(key, model); } catch {} }
-    fs.mkdirSync(UPLOADS, { recursive: true });
-    const saved = [], attachments = [];
-    for (const f of files) { const buf = Buffer.from(f.b64, 'base64'); const p = path.join(UPLOADS, Date.now() + '-' + Math.random().toString(36).slice(2, 6) + '-' + safeName(f.name)); fs.writeFileSync(p, buf); saved.push(p);
-      if (/^image\//.test(f.mime || '') && buf.length <= 5e6) attachments.push({ type: 'image', mimeType: f.mime, fileName: f.name, content: f.b64 }); }
-    let text = (message || '').trim(); if (saved.length) text += (text ? '\n\n' : '') + '[Attached files]\n' + saved.join('\n');
-    const r = await newBackend.send({ key, message: text, attachments }); send(res, 200, { ok: true, key, runId: r.runId, saved });
+    const body=JSON.parse(await readBody(req)), {key,message,submissionId,files=[]}=body;
+    if (!key || !/^cs-[a-z0-9-]{16,80}$/i.test(submissionId||'') || !Array.isArray(files) || files.length>20 || (!message?.trim()&&!files.length))
+      return send(res,400,{error:'请刷新 Studio 并确认消息和附件'});
+    let session,plan;
+    try { plan=await team.prepare(newBackend,body);session=await newBackend.prepare(body); }
+    catch(e) { return send(res,409,{error:e.message}); }
+    const saved=[],attachments=[];
+    const nativeUploads=path.join(NEW_RT,'state','claw-studio','uploads');
+    if (files.length) fs.mkdirSync(nativeUploads,{recursive:true});
+    for (const [i,f] of files.entries()) {
+      const buf=Buffer.from(f.b64,'base64'), p=path.join(nativeUploads,submissionId+'-'+i+'-'+safeName(f.name));
+      try {fs.writeFileSync(p,buf,{flag:'wx'});} catch(e) {
+        if(e.code!=='EEXIST'||!fs.readFileSync(p).equals(buf)) throw Error('附件写入失败或重试内容不一致');
+      }
+      saved.push(p);
+      if (/^image\//.test(f.mime||'') && buf.length<=5e6) attachments.push({type:'image',mimeType:f.mime,fileName:f.name,content:f.b64});
+    }
+    let text=(message||'').trim(); if(saved.length) text+=(text?'\n\n':'')+'[Attached files]\n'+saved.join('\n');
+    const r=await newBackend.send({key,message:team.wrap(text,plan,session,submissionId),attachments,submissionId,sessionId:session.sessionId,goalAt:body.goalAt,followup:body.followup||session.hasActiveRun});
+    send(res,200,{ok:true,key,runId:r.runId||submissionId,sessionId:session.sessionId,status:r.status,queued:r.queued,saved});
   },
   'GET /api/events': async (u, res, req) => {
     const key = u.searchParams.get('key');
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' }); res.write(': ok\n\n');
-    let off = null; try { off = await newBackend.subscribe(key && key !== '__approvals__' ? key : '', o => res.write('data: ' + JSON.stringify(o) + '\n\n')); }
-    catch (e) { res.write('event: gwerror\ndata: ' + JSON.stringify(e.message) + '\n\n'); }
-    const ka = setInterval(() => res.write(': ka\n\n'), 15000); req.on('close', () => { off && off(); clearInterval(ka); });
+    let off,closed=false;
+    const ka=setInterval(()=>{if(!res.destroyed)res.write(': ka\n\n');},15000);
+    res.once('close',()=>{closed=true;clearInterval(ka);off?.();});
+    try {
+      off=await newBackend.subscribe(key&&key!=='__approvals__'?key:'',o=>{
+        if(!closed&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n');
+      },u.searchParams.get('finalOnly')==='1',u.searchParams.get('activity')==='1');
+      if(closed)off?.();
+    } catch(e){if(!closed)res.write('event: gwerror\ndata: '+JSON.stringify(e.message)+'\n\n');}
   },
 };
 
@@ -1185,5 +1211,5 @@ http.createServer(async (req, res) => {
   if (!h) return send(res, 404, { error: 'not found' });
   try { await h(u, res, req); }
   catch (e) { if (!res.headersSent) send(res, 502, { error: e.message }); }
-}).listen(PORT, '127.0.0.1', () => warmTranscripts(8) || console.log('Claw 会话管理器: http://127.0.0.1:' + PORT));
+}).listen(PORT, '127.0.0.1', () => (readStudioPrefs().backend==='genspark'&&warmTranscripts(8)) || console.log('Claw 会话管理器: http://127.0.0.1:' + PORT));
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => dshBackend.shutdown().finally(() => process.exit(0)));

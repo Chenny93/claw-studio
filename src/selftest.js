@@ -39,6 +39,8 @@ module.exports = (ctx) => async function selftest(deep) {
   await T('网关', '定时任务', async () => { const s = await gw.call('cron.list', { includeDisabled: true }); return [Array.isArray(s.jobs), (s.jobs || []).length + ' 个任务']; });
 
   // ---- 3. Claw 桌面端信息 ----
+  const isWin = process.platform === 'win32';
+  if (!isWin) { add('Claw', 'Genspark Claw 桌面组件', 'warn', 'Linux 独立模式：仅 Windows 有 Genspark Claw 组件，已跳过'); } else {
   await T('Claw', 'Claw 版本号', () => { const v = getClawVersion(); return [v && v !== '未知' ? true : 'warn', v]; }, '安装位置或打包格式变了：server.js 现在从 genclaw.json 自动找安装目录');
   await T('Claw', '积分读取（日志）', () => {
     const c = getCredit(); if (c.error) return ['warn', c.error];
@@ -71,6 +73,7 @@ module.exports = (ctx) => async function selftest(deep) {
   }, '在 Claw 配置 openclaw.json 里加 env.vars：HTTPS_PROXY / HTTP_PROXY = 你的系统代理地址，NODE_USE_ENV_PROXY = "1"，NO_PROXY = "localhost,127.0.0.1"，然后重启 Claw');
   await T('Claw', '日志目录', () => [fs.existsSync(LOGDIR), LOGDIR]);
 
+  }
   // ---- 4. 端到端（可选，花少量 token）----
   if (deep) {
     await T('端到端', '发消息并收到回复', async () => {

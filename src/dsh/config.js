@@ -3,11 +3,13 @@
 //           CS_PROVIDER / CS_MODEL（默认 deepseek-official / deepseek-flash）、CS_WORKSPACE、CLAW_STUDIO_PORT
 'use strict';
 const path = require('path'), os = require('os'), fs = require('fs');
+const platform = require('../platform');
 
 function build(env = process.env) {
   const LOCALAPPDATA = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const defaultData = env.CLAW_STUDIO_DATA_DIR || env.CS_DATA_DIR || platform.defaultDataDir();
   const DSH_HOME = path.resolve(env.DSH_HOME || path.join(os.homedir(), '.dsh'));
-  const DATA_DIR = path.resolve(env.CS_DATA_DIR || path.join(LOCALAPPDATA, 'ClawStudio'));
+  const DATA_DIR = path.resolve(env.CS_DATA_DIR || defaultData);
   return {
     DSH_HOME,
     SESSIONS_ROOT: path.join(DSH_HOME, 'sessions'),

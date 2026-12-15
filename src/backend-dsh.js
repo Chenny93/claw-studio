@@ -1,8 +1,9 @@
 // DeepSeek Harness 后端适配层（内嵌挂载 dsh/ 子模块，不依赖 Genspark Claw）
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
+const platform = require('./platform');
 
-module.exports = function createDshBackend({ runtimeDir = process.env.CS_RUNTIME || 'D:\\claw-runtime' } = {}) {
+module.exports = function createDshBackend({ runtimeDir = platform.runtimeDir() } = {}) {
   const envCache = new Map();
   function userEnv(name) {
     if (process.env[name]) return process.env[name];
@@ -31,7 +32,7 @@ module.exports = function createDshBackend({ runtimeDir = process.env.CS_RUNTIME
     const rt = path.join(runtimeDir, 'dsh');
     if (validSource(rt)) return rt;
     try {
-      const tmp = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Temp', 'xrepo', 'dsh');
+      const tmp = path.join(os.tmpdir(), 'xrepo', 'dsh');
       for (const n of fs.readdirSync(tmp)) {
         const p = path.join(tmp, n);
         if (validSource(p)) return p;
@@ -40,25 +41,31 @@ module.exports = function createDshBackend({ runtimeDir = process.env.CS_RUNTIME
     return null;
   }
 
+  function ensureDshBin() {
+    if (process.env.DSH_BIN && fs.existsSync(process.env.DSH_BIN)) return process.env.DSH_BIN;
+    const cand = path.join(runtimeDir, 'dsh-pkg', 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js');
+    if (fs.existsSync(cand)) { process.env.DSH_BIN = cand; return cand; }
+    return process.env.DSH_BIN || null;
+  }
+
   function dshEnv() {
-    const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    ensureDshBin();
     const hasRt = fs.existsSync(runtimeDir);
     const home = process.env.DSH_HOME || (hasRt ? path.join(runtimeDir, 'dsh-home') : path.join(os.homedir(), '.dsh'));
-    const dataDir = process.env.CS_DSH_DATA_DIR || (hasRt ? path.join(runtimeDir, 'state', 'claw-studio-dsh') : path.join(localApp, 'ClawStudio', 'dsh'));
+    const dataDir = process.env.CS_DSH_DATA_DIR || (hasRt ? path.join(runtimeDir, 'state', 'claw-studio-dsh') : path.join(platform.defaultDataDir(), 'dsh'));
     const ws = process.env.CS_DSH_WORKSPACE || (fs.existsSync(path.join(runtimeDir, 'workspace')) ? path.join(runtimeDir, 'workspace') : path.join(home, 'workspace'));
     const src = findDshSource();
     const key = userEnv('DEEPSEEK_API_KEY');
     if (key && !process.env.DEEPSEEK_API_KEY) process.env.DEEPSEEK_API_KEY = key;
-    const nodeDir = path.join(runtimeDir, 'node');
-    let pathVal = process.env.PATH || '';
-    if (fs.existsSync(nodeDir) && !pathVal.toLowerCase().includes(nodeDir.toLowerCase())) pathVal = nodeDir + path.delimiter + pathVal;
-    const e = Object.assign({}, process.env, { DSH_HOME: home, CS_DATA_DIR: dataDir, CS_WORKSPACE: ws, PATH: pathVal });
+    const e = Object.assign({}, process.env, { DSH_HOME: home, CS_DATA_DIR: dataDir, CS_WORKSPACE: ws });
+    platform.addToPath([path.join(runtimeDir, 'node'), path.join(runtimeDir, 'node', 'bin')], e);
     if (src) e.DSH_SOURCE = src;
     if (key) e.DEEPSEEK_API_KEY = key;
     return e;
   }
 
   function available() {
+    ensureDshBin();
     if (process.env.DSH_BIN && fs.existsSync(process.env.DSH_BIN)) return true;
     if (findDshSource()) return true;
     const hasRt = fs.existsSync(path.join(runtimeDir, 'dsh-home'));

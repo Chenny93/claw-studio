@@ -1,0 +1,24 @@
+[Unit]
+Description=Claw Studio Web UI (28900)
+After=network.target claw-gateway.service
+Wants=claw-gateway.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/claw-studio/src
+Environment=CS_RUNTIME=/opt/claw-runtime
+Environment=CLAW_STATE_DIR=/opt/claw-runtime/state
+Environment=CLAW_STUDIO_DATA_DIR=/var/lib/claw-studio
+Environment=CLAW_STUDIO_PORT=28900
+Environment=CS_OPENCLAW_PORT=28816
+Environment=CLAW_STUDIO_HOME=/opt/claw-studio
+Environment=DSH_BIN=/opt/claw-runtime/dsh-pkg/node_modules/@deepseek-ai/dsh/lib/bin.js
+ExecStart=/opt/claw-runtime/bin/run-studio.sh
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+KillMode=control-group
+LimitNOFILE=65535
+
+[Install]
+WantedBy=default.target

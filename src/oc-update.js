@@ -1,6 +1,7 @@
 // Official OpenClaw (independent runtime) update: check npm registry, run the upgrade in a detached runner (auto-rollback on failure).
 const fs = require('fs'), path = require('path'), https = require('https'), { spawn } = require('child_process');
-module.exports = function ocUpdate({ runtimeDir = process.env.CS_RUNTIME || 'D:\\claw-runtime' } = {}) {
+const platform = require('./platform');
+module.exports = function ocUpdate({ runtimeDir = platform.runtimeDir() } = {}) {
   const STATUS = path.join(runtimeDir, 'oc-update-status.json');
   const rd = p => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
   const current = () => (rd(path.join(runtimeDir, 'openclaw', 'node_modules', 'openclaw', 'package.json')) || {}).version || null;
@@ -22,7 +23,8 @@ module.exports = function ocUpdate({ runtimeDir = process.env.CS_RUNTIME || 'D:\
   function start(target) {
     const s = rd(STATUS);
     if (s && (s.state === 'running' || s.state === 'rolling-back') && Date.now() - (s.at || 0) < 30 * 60e3) throw new Error('升级已在进行中');
-    const node = path.join(runtimeDir, 'node', 'node.exe');
+    const nodeCandidates = platform.isWin ? [path.join(runtimeDir, 'node', 'node.exe')] : [path.join(runtimeDir, 'node', 'bin', 'node'), path.join(runtimeDir, 'node', 'node')];
+    const node = nodeCandidates.find(p => fs.existsSync(p)) || process.execPath;
     const env = Object.assign({}, process.env); delete env.ELECTRON_RUN_AS_NODE;
     // NOT detached on purpose: a detached process has no console, so every console tool it runs (npm, doctor, robocopy, taskkill)
     // would create its own window. Inheriting the server's hidden console keeps all of them invisible. unref() lets the runner

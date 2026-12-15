@@ -2,9 +2,13 @@
 // Any failure rolls back (old package + old state) and restarts the old gateway.
 // usage: node oc-update-run.js <runtimeDir> <version|latest>
 const fs = require('fs'), path = require('path'), net = require('net'), { spawnSync, execSync } = require('child_process');
-const R = process.argv[2] || 'D:\\claw-runtime', TARGET = process.argv[3] || 'latest';
+const { pathToFileURL } = require('url');
+const platform = require('./platform');
+const R = process.argv[2] || platform.runtimeDir(), TARGET = process.argv[3] || 'latest';
 const STATUS = path.join(R, 'oc-update-status.json'), LOG = path.join(R, 'oc-update.log');
-const node = path.join(R, 'node', 'node.exe'), npm = path.join(R, 'node', 'node_modules', 'npm', 'bin', 'npm-cli.js');
+const node = (platform.isWin ? [path.join(R, 'node', 'node.exe')] : [path.join(R, 'node', 'bin', 'node'), path.join(R, 'node', 'node')]).find(p => fs.existsSync(p)) || process.execPath;
+const npmCandidates = [path.join(R, 'node', 'node_modules', 'npm', 'bin', 'npm-cli.js'), path.join(path.dirname(node), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')];
+const npm = npmCandidates.find(p => fs.existsSync(p)) || npmCandidates[0];
 const OC = path.join(R, 'openclaw'), ocMjs = path.join(OC, 'node_modules', 'openclaw', 'openclaw.mjs'), CONN = path.join(R, 'connector');
 const PORT = 28816, TASK = 'ClawStudio Independent OpenClaw Gateway';
 const ts = new Date().toISOString().replace(/[-:]/g, '').slice(0, 13).replace('T', '-');
@@ -13,7 +17,8 @@ const ver = p => { try { return JSON.parse(fs.readFileSync(p, 'utf8')).version; 
 const st = o => fs.writeFileSync(STATUS, JSON.stringify(Object.assign({ at: Date.now() }, o), null, 1));
 function env() {
   const e = Object.assign({}, process.env, { OPENCLAW_STATE_DIR: path.join(R, 'state'), OPENCLAW_CONFIG_PATH: path.join(R, 'state', 'openclaw.json'),
-    npm_config_cache: path.join(R, '.npm-cache'), PATH: path.join(R, 'node') + ';' + process.env.PATH });
+    npm_config_cache: path.join(R, '.npm-cache') });
+  platform.addToPath([path.join(R, 'node'), path.join(R, 'node', 'bin')], e);
   delete e.ELECTRON_RUN_AS_NODE;
   try { for (const l of fs.readFileSync(path.join(R, 'state', '.env'), 'utf8').split(/\r?\n/)) { const m = l.match(/^([^=]+)=(.*)$/); if (m) e[m[1]] = m[2]; } } catch {}
   return e;
@@ -27,24 +32,29 @@ function run(args, cwd, t = 900e3) {
 }
 const portUp = p => new Promise(r => { const s = net.connect(p, '127.0.0.1'); s.once('connect', () => { s.destroy(); r(true); }); s.once('error', () => r(false)); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-// Find the gateway's PID with netstat (no PowerShell child process => nothing can flash on screen).
-const listenPids = () => { try { return [...new Set(execSync('netstat -ano -p TCP', { encoding: 'utf8', windowsHide: true }).split(/\r?\n/)
-  .filter(l => l.includes('127.0.0.1:' + PORT + ' ') && /LISTENING/.test(l)).map(l => l.trim().split(/\s+/).pop()))]; } catch { return []; } };
+// Find the gateway's PID on the loopback listener (netstat on Windows, ss/proc on Linux).
+const listenPids = () => platform.listenPids(PORT);
 async function stopGateway() {
   try {
-    for (const pid of listenPids()) { try { execSync('taskkill /PID ' + pid + ' /T /F', { stdio: 'ignore', windowsHide: true }); } catch {} }
+    for (const pid of listenPids()) { await new Promise(res => platform.killTree(pid, res)); }
   } catch {}
   for (let i = 0; i < 20 && await portUp(PORT); i++) await sleep(1000);
   await sleep(3000);
 }
 async function startGateway() {
-  try { execSync(`schtasks /Run /TN "${TASK}"`, { stdio: 'ignore', windowsHide: true }); }
-  catch { spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'conhost.exe'), ['--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(R, 'start-gateway-if-down.ps1')], { stdio: 'ignore', windowsHide: true }); }
+  if (platform.isWin) {
+    try { execSync(`schtasks /Run /TN "${TASK}"`, { stdio: 'ignore', windowsHide: true }); }
+    catch { spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'conhost.exe'), ['--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(R, 'start-gateway-if-down.ps1')], { stdio: 'ignore', windowsHide: true }); }
+  } else {
+    const unit = process.env.CLAW_GATEWAY_UNIT || 'claw-gateway.service';
+    const restarted = spawnSync('systemctl', ['--user', 'restart', unit], { stdio: 'ignore', timeout: 30000 });
+    if (restarted.status !== 0) { try { spawnSync(path.join(R, 'bin', 'run-gateway.sh'), [], { stdio: 'ignore', detached: true }); } catch {} }
+  }
   for (let i = 0; i < 72; i++) { await sleep(5000); if (await portUp(PORT)) return true; }
   return false;
 }
 async function health() {
-  const { createNewGateway } = await import('file:///' + path.join(CONN, 'gw-new.mjs').replace(/\\/g, '/'));
+  const { createNewGateway } = await import(pathToFileURL(path.join(CONN, 'gw-new.mjs')).href);
   const g = createNewGateway({ port: PORT }); let last;
   for (let i = 0; i < 12; i++) {
     try {
@@ -56,7 +66,17 @@ async function health() {
   }
   throw new Error('健康检查失败：' + (last && last.message));
 }
-const mirror = (a, b) => spawnSync('robocopy', [a, b, '/MIR', '/NFL', '/NDL', '/NJH', '/NJS', '/XD', 'logs', 'tmp', 'media'], { windowsHide: true });
+function mirror(a, b) {
+  if (platform.isWin) return spawnSync('robocopy', [a, b, '/MIR', '/NFL', '/NDL', '/NJH', '/NJS', '/XD', 'logs', 'tmp', 'media'], { windowsHide: true });
+  try {
+    fs.rmSync(b, { recursive: true, force: true }); fs.mkdirSync(b, { recursive: true });
+    for (const e of fs.readdirSync(a, { withFileTypes: true })) {
+      if (['logs', 'tmp', 'media'].includes(e.name)) continue;
+      fs.cpSync(path.join(a, e.name), path.join(b, e.name), { recursive: true, force: true });
+    }
+    return { status: 0 };
+  } catch (e) { log('mirror failed: ' + e.message); return { status: 1 }; }
+}
 
 (async () => {
   const from = ver(path.join(OC, 'node_modules', 'openclaw', 'package.json'));

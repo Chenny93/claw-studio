@@ -1,9 +1,9 @@
 // 极简 OpenClaw Gateway WS 客户端（仅本机 loopback）
-const fs = require('fs');
+const fs = require('fs'), path = require('path');
 const { STATE, GW_PORT } = require('./config');
 
 function readToken() {
-  const t = fs.readFileSync(STATE + '\\openclaw.json', 'utf8');
+  const t = fs.readFileSync(path.join(STATE, 'openclaw.json'), 'utf8');
   const m = t.match(/gateway[\s\S]*?auth[\s\S]*?token["']?\s*:\s*["']([^"']+)["']/);
   if (!m) throw new Error('gateway token not found');
   return m[1];
@@ -27,7 +27,7 @@ class Gateway {
         if (f.type === 'event' && f.event === 'connect.challenge') {
           this._raw('connect', {
             minProtocol: 3, maxProtocol: 3,
-            client: { id: 'openclaw-control-ui', version: '1.0.0', platform: 'win32', mode: 'webchat' },
+            client: { id: 'openclaw-control-ui', version: '1.0.0', platform: process.platform === 'win32' ? 'win32' : process.platform, mode: 'webchat' },
             role: 'operator', scopes: ['operator.read', 'operator.write', 'operator.admin'],
             caps: [], commands: [], permissions: {}, auth: { token: readToken() },
             locale: 'zh-CN', userAgent: 'claw-studio/1.0'

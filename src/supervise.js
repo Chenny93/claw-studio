@@ -4,7 +4,7 @@
 const { spawn } = require('child_process');
 const path = require('path'), fs = require('fs'), net = require('net');
 const PORT = +(process.env.CLAW_STUDIO_PORT || process.env.CS_PORT || 28900);
-const LOGDIR = path.join(process.env.LOCALAPPDATA || '.', 'ClawStudio');
+const LOGDIR = require('./platform').defaultDataDir();
 fs.mkdirSync(LOGDIR, { recursive: true });
 const log = m => { try { fs.appendFileSync(path.join(LOGDIR, 'supervisor.log'), new Date().toISOString() + ' ' + m + '\n'); } catch {} };
 const portBusy = () => new Promise(r => { const s = net.connect(PORT, '127.0.0.1'); s.once('connect', () => { s.destroy(); r(true); }); s.once('error', () => r(false)); });
