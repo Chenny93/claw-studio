@@ -2283,7 +2283,7 @@ function syncMpick(){
   const v=$('#model').value,m=models.find(x=>x.id===v),f=fam(v);
   $('#mpick').innerHTML='<span class="mi f-'+f+'">'+FAM[f][1]+'</span><span class="mn">'+esc(m?m.name:(v||'默认模型').split('/').pop())+'</span><span class="cv">▼</span>';
 }
-const REQ_MODELS=new Set(['requesty/anthropic/claude-opus-5-5','requesty/anthropic/claude-fable-5.2','requesty/openai/gpt-6.3-astra']);
+const REQ_MODELS=new Set(['requesty/anthropic/claude-opus-5-5','requesty/anthropic/claude-fable-5.2','requesty/openai/gpt-6.3-astra','requesty/grok-4.7','requesty/muse-spark-1.3']);
 const inOpenRouterTab=m=>/^openrouter\/(?:[^/]+\/)?(?:deepseek|glm|muse|grok)(?:[-.:\d]|$)/i.test(m.id);
 function renderMpop(){
   const q=$('#mq').value.trim().toLowerCase(),cur=$('#model').value;
