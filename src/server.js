@@ -997,7 +997,7 @@ const newRoutes = {
   // 子任务 → 网关会话列表里的 :subagent: 行
   'GET /api/genteam': async(u,res)=>send(res,200,await shareRead('genteam-options',()=>team.options(newBackend))),
   'GET /api/genteam/team': async(u,res)=>send(res,200,team.teamState(C.DATA_DIR)),
-  'POST /api/genteam/team': async(u,res,req)=>{const b=JSON.parse(await readBody(req));send(res,200,team.saveMember(C.DATA_DIR,b));},
+  'POST /api/genteam/team': async(u,res,req)=>{const b=JSON.parse(await readBody(req));send(res,200,b.action==='add'?team.addMember(C.DATA_DIR,b):b.action==='delete'?team.deleteMember(C.DATA_DIR,b.id):team.saveMember(C.DATA_DIR,b));},
   'GET /api/genteam/chat': async(u,res)=>send(res,200,await teamChat.getState()),
   'POST /api/genteam/chat': async(u,res,req)=>{const b=JSON.parse(await readBody(req));send(res,200,await teamChat.send(b));},
   'GET /api/todos': async(u,res)=>send(res,200,todoStore.getState()),

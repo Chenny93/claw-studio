@@ -1,7 +1,7 @@
 // Optional native Studio integration. Never proxy credentials or switch global defaults.
 const path=require('node:path'),fs=require('node:fs'),os=require('node:os');
 const {commanders,routes}=require('../skills/genteam/scripts/board.cjs');
-const levels={astra:'medium',neon:'medium',opus:'medium'};
+const levels={spark:'medium',astra:'medium',neon:'medium',fable:'medium',carbon:'medium',deepseek:'medium',hydrogen:'medium',grok:'medium'};
 const check=(v,m)=>{if(!v)throw Error(m)};
 function modelRef(s){return [s.modelProvider,s.model].filter(Boolean).join('/')}
 async function options(b){
@@ -23,9 +23,9 @@ async function prepare(b,body){
  if(body.create)body.thinkingLevel=entry.thinking;
  return {alias,roles:cfg.roles,model:entry.id};
 }
-const MEMBER_ROLE={claude:'writer',gemini:'builder',gpt:'architect',genny:'scout',spark:'spark',all:'all'};
+const MEMBER_ROLE={fable:'writer',neon:'builder',astra:'architect',deepseek:'scout',hydrogen:'visual',carbon:'carbon',grok:'challenger',spark:'spark',all:'all'};
 function memberRoute(text){
- const m=String(text||'').match(/^\s*@(spark|claude|gemini|gpt|genny|所有智能体|all)(?![A-Za-z0-9_])/i);
+ const m=String(text||'').match(/^\s*@(spark|astra|carbon|deepseek|neon|hydrogen|fable|grok|所有智能体|all)(?![A-Za-z0-9_])/i);
  if(!m)return '';
  const k=m[1].toLowerCase();
  return k==='所有智能体'?'all':(MEMBER_ROLE[k]||'');
@@ -36,7 +36,7 @@ function wrap(text,team,s,id){
  const route=memberRoute(text);
  return `/skill genteam [Studio:${team.alias}; roles=${team.roles.join(',')||'none'}; id=${id}${route?'; route='+route:''}]\n${text}`;
 }
-function clean(text){return String(text||'').replace(/^\/skill genteam \[Studio:(?:astra|neon|opus); roles=[a-z,]+; id=cs-[a-f0-9-]+(?:; route=[a-z,]+)?\]\n/i,'')}
+function clean(text){return String(text||'').replace(/^\/skill genteam \[Studio:[a-z0-9_-]+; roles=[a-z,]+; id=cs-[a-f0-9-]+(?:; route=[a-z,]+)?\]\n/i,'')}
 async function list(b){const out=[];let offset=0;for(let i=0;i<40;i++){
  const r=await b.call('sessions.list',{limit:200,offset,archived:'all'},30000);out.push(...(r.sessions||[]));
  if(!r.hasMore)return out;check(r.nextOffset>offset,'会话分页异常');offset=r.nextOffset;
@@ -66,27 +66,50 @@ function usage(rows,days,runtime){
 const PLAYBOOK=[
   '默认协调者按用户请求判断：普通问答、快速查询、闲聊和一两句能答完的小事直接自己做，不建工单、不派单。',
   '长任务（调研、长文、文档、方案、跨文件开发）先拆解，再按专长派给最合适的一个角色，不重复派单。',
-  '专长参考：Claude 负责代码/网页/应用/技术设计与细致写作分析；Gemini 负责带来源调研/最新资讯/对比表格；GPT 负责文档/邮件/计划/总结；Genny 负责个人助理类日常事务。',
+  '专长参考：Fable 负责代码/网页/应用/技术设计与细致写作；Neon 负责带来源调研/最新资讯/对比表格；Carbon 负责战略推演与长期规划；Astra 负责决策与方案取舍；Grok 负责反方挑战；DeepSeek 负责参谋与快速整理；Hydrogen 负责分析与数据整理。',
   '用户点名某个成员或模型时按点名派；用户说“你自己来”或“停掉分派”时服从。',
   '判断/比较类问题可同时询问 2–3 位不同模型，收回意见后汇总共识、分歧与自己的建议。',
   '委派必须写清目标、输入和回复要求；成员完成后回执，负责人收回结果并给用户一份最终汇总。'
 ].join('\n');
 function defaultRoster(){
   return [
-    {id:'spark',emoji:'⚡',name:'Spark',role:'协调者 / 指挥官',model:'auto',thinking:'',instructions:'你是 Spark，负责统筹团队：先判断任务自己做还是派给最合适的队友；跟踪任务直到完成，收回结果并汇总给用户。简单问题自己处理；复杂或判断类问题可询问多位不同模型后汇总。',enabled:true},
-    {id:'claude',emoji:'🤖',name:'Claude',role:'代码 / 技术 / 细致写作',model:routes.reviewer[0],thinking:routes.reviewer[1]||'medium',instructions:'你是 Claude，擅长写代码、做网页和应用、技术方案，也擅长细致的写作与分析。完成 Spark 委派的工作后向对方汇报；不要再次转派。',enabled:true},
-    {id:'gemini',emoji:'✨',name:'Gemini',role:'调研 / 来源 / 图表',model:routes.builder[0],thinking:routes.builder[1]||'medium',instructions:'你是 Gemini，擅长带来源的调研、最新资讯、对比表格和图表。完成委派后在当前任务线程回复并 @ 回负责人；不要再次转派。',enabled:true},
-    {id:'gpt',emoji:'🧠',name:'GPT',role:'文档 / 方案 / 通用写作',model:routes.architect[0],thinking:routes.architect[1]||'high',instructions:'你是 GPT，擅长文档、邮件、计划和总结，友好的全能型。完成委派后向负责人汇报；不要再次转派。',enabled:true},
-    {id:'genny',emoji:'🐣',name:'Genny',role:'个人助理 / 快速协助',model:routes.scout[0],thinking:routes.scout[1]||'low',instructions:'你是 Genny，专属 AI 助理，负责日常事务和快速协助。完成委派后向负责人汇报；不要再次转派。',enabled:true}
+    {id:'spark',emoji:'⚡',name:'Spark',role:'Commander-in-Chief / 总指挥',model:'requesty/muse-spark-1.3',thinking:'medium',instructions:'你是 Spark，GenTeam 的 Commander-in-Chief（总指挥）。负责理解目标、拆解任务、分派给最合适的成员、收回结果并做最终汇总。简单问题直接处理；复杂问题协调多模型协作；关键结论要交叉核验。',enabled:true},
+    {id:'astra',emoji:'🧠',name:'Astra',role:'Decision-Maker / 决策者',model:'requesty/openai/gpt-6.3-astra',thinking:'high',instructions:'你是 Astra，Decision-Maker（决策者）。负责在多个方案和意见之间权衡证据、成本、风险与可逆性，给出明确的决策建议、选项对比与理由；重大分歧时列出风险与建议。完成委派后向负责人汇报，不要再次转派。',enabled:true},
+    {id:'carbon',emoji:'♟️',name:'Carbon',role:'Strategist / 战略家',model:'google-vertex/gemini-4-carbon',thinking:'high',instructions:'你是 Carbon，Strategist（战略家）。负责长期规划、复杂问题拆解、竞争与风险推演、优先级排序，输出可执行战略、里程碑与备选方案；不要把战略建议当作已验证事实。完成委派后向负责人汇报，不要再次转派。',enabled:true},
+    {id:'deepseek',emoji:'📋',name:'DeepSeek',role:'Staff Officer / 参谋',model:'deepseek/deepseek-flash',thinking:'medium',instructions:'你是 DeepSeek，Staff Officer（参谋）。负责快速整理信息、起草计划与清单、跟进细节、准备决策材料，以及执行高频、成本敏感的辅助任务；向负责人报告结果，不要再次转派。',enabled:true},
+    {id:'neon',emoji:'🔎',name:'Neon',role:'Intelligence Officer / 情报调研',model:'google-vertex/gemini-4-neon',thinking:'medium',instructions:'你是 Neon，Intelligence Officer（情报与调研负责人）。负责带来源的调研、最新资讯、来源核验、对比表和证据摘要；明确区分事实、推断和未知，引用来源。完成委派后向负责人汇报，不要再次转派。',enabled:true},
+    {id:'hydrogen',emoji:'📊',name:'Hydrogen',role:'Analyst / 分析官',model:'google-vertex/gemini-4-hydrogen',thinking:'medium',instructions:'你是 Hydrogen，Analyst（分析官）。负责结构化分析、数据整理、摘要、检查与常规推理任务，注重效率和准确性；明确假设与不确定性。完成委派后向负责人汇报，不要再次转派。',enabled:true},
+    {id:'fable',emoji:'🛠️',name:'Fable',role:'Chief Engineer / 技术与写作',model:'requesty/anthropic/claude-fable-5.2',thinking:'medium',instructions:'你是 Fable，Chief Engineer（技术与写作负责人）。负责代码、网页与应用、技术方案、复杂文档和细致写作；先验证再给结论，指出风险和未验证项。完成委派后向负责人汇报，不要再次转派。',enabled:true},
+    {id:'grok',emoji:'⚔️',name:'Grok',role:'Red Team / Challenger',model:'requesty/grok-4.7',thinking:'medium',instructions:'你是 Grok，Red Team / Challenger（反方与挑战者）。负责提出反对意见、压力测试假设、寻找漏洞和替代解释，挑战团队共识；不要为了反对而反对，要给出可操作建议。完成委派后向负责人汇报，不要再次转派。',enabled:true}
   ];
 }
 function rosterFile(dataDir){return path.join(dataDir,'genteam-roster.json');}
+function normalizeMember(x){
+  if(!x||typeof x!=='object')return null;const id=String(x.id||'').trim().slice(0,40);if(!id)return null;
+  return {id,emoji:String(x.emoji||'👤').slice(0,8),name:String(x.name||'成员').trim().slice(0,80)||'成员',role:String(x.role||'成员').trim().slice(0,120)||'成员',model:String(x.model||'auto').trim().slice(0,200)||'auto',thinking:['low','medium','high'].includes(x.thinking)?x.thinking:'',instructions:String(x.instructions||'').slice(0,6000),enabled:x.enabled!==false};
+}
 function loadRoster(dataDir){
   let saved=null;try{saved=JSON.parse(fs.readFileSync(rosterFile(dataDir),'utf8'));}catch{}
-  const defs=defaultRoster(), byId=new Map((Array.isArray(saved&&saved.members)?saved.members:[]).map(m=>[m.id,m]));
-  const members=defs.map(d=>{const x=byId.get(d.id)||{};return Object.assign({},d,{name:typeof x.name==='string'&&x.name.trim()?x.name.trim().slice(0,80):d.name,emoji:typeof x.emoji==='string'&&x.emoji?x.emoji.slice(0,8):d.emoji,role:typeof x.role==='string'&&x.role.trim()?x.role.trim().slice(0,120):d.role,model:typeof x.model==='string'&&x.model.trim()?x.model.trim().slice(0,200):d.model,thinking:typeof x.thinking==='string'?x.thinking.slice(0,20):d.thinking,instructions:typeof x.instructions==='string'?x.instructions.slice(0,6000):d.instructions,enabled:x.enabled!==false});});
-  for(const [id,x] of byId){if(id&&!defs.some(d=>d.id===id)&&x.name){members.push({id:String(id).slice(0,40),emoji:String(x.emoji||'👤').slice(0,8),name:String(x.name).slice(0,80),role:String(x.role||'成员').slice(0,120),model:String(x.model||'auto').slice(0,200),thinking:String(x.thinking||'').slice(0,20),instructions:String(x.instructions||'').slice(0,6000),enabled:x.enabled!==false});}}
+  const raw=Array.isArray(saved&&saved.members)?saved.members:defaultRoster();
+  const seen=new Set(),members=[];for(const x of raw){const m=normalizeMember(x);if(m&&!seen.has(m.id)){seen.add(m.id);members.push(m);}}
   return {version:1,playbook:(saved&&typeof saved.playbook==='string')?saved.playbook:PLAYBOOK,members};
+}
+function saveRoster(dataDir,r){fs.mkdirSync(dataDir,{recursive:true});const tmp=rosterFile(dataDir)+'.tmp';fs.writeFileSync(tmp,JSON.stringify(r,null,2),'utf8');fs.renameSync(tmp,rosterFile(dataDir));writeBoardRoster(dataDir,r);}
+function uniqueMemberId(cur,name,hint){
+  let base=String(hint||name||'').trim().toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,32);if(!base)base='member';
+  let id=base,n=2;while(cur.members.some(m=>m.id===id))id=base+'-'+(n++);return id;
+}
+function addMember(dataDir,patch){
+  const cur=loadRoster(dataDir);const name=String(patch&&patch.name||'').trim();if(!name||name.length>80)throw Error('名称需为 1–80 字');
+  const role=String(patch.role||'成员').trim()||'成员';if(role.length>120)throw Error('角色需为 1–120 字');
+  const thinking=String(patch.thinking||'');if(thinking&&!['low','medium','high'].includes(thinking))throw Error('思考等级只能是 low/medium/high');
+  const model=String(patch.model||'auto').trim()||'auto';const instructions=String(patch.instructions||`你是 ${name}，角色：${role}。完成负责人委派后回报；不要再次转派。`).slice(0,6000);
+  cur.members.push({id:uniqueMemberId(cur,name,patch.id),emoji:String(patch.emoji||'👤').slice(0,8),name,role,model,thinking,instructions,enabled:patch.enabled!==false});
+  saveRoster(dataDir,cur);return teamState(dataDir);
+}
+function deleteMember(dataDir,id){
+  const cur=loadRoster(dataDir),key=String(id||'');const idx=cur.members.findIndex(m=>m.id===key);if(idx<0)throw Error('未知团队成员');
+  cur.members.splice(idx,1);saveRoster(dataDir,cur);return teamState(dataDir);
 }
 function saveMember(dataDir,patch){
   const id=String(patch&&patch.id||'');const cur=loadRoster(dataDir);const m=cur.members.find(x=>x.id===id);if(!m)throw Error('未知团队成员');
@@ -97,8 +120,7 @@ function saveMember(dataDir,patch){
   if(patch.thinking!==undefined){const v=String(patch.thinking||'');if(v&&!['low','medium','high'].includes(v))throw Error('思考等级只能是 low/medium/high');m.thinking=v;}
   if(patch.instructions!==undefined){const v=String(patch.instructions||'');if(v.length>6000)throw Error('指令最多 6000 字');m.instructions=v;}
   if(patch.enabled!==undefined)m.enabled=!!patch.enabled;
-  fs.mkdirSync(dataDir,{recursive:true});const tmp=rosterFile(dataDir)+'.tmp';fs.writeFileSync(tmp,JSON.stringify(cur,null,2),'utf8');fs.renameSync(tmp,rosterFile(dataDir));
-  writeBoardRoster(dataDir,cur);
+  saveRoster(dataDir,cur);
   return teamState(dataDir);
 }
 function writeBoardRoster(dataDir,r){
@@ -110,7 +132,7 @@ function boards(){
   const out=[];for(const n of names.slice(0,80)){try{const b=JSON.parse(fs.readFileSync(path.join(boardDir(),n),'utf8'));if(!b||!b.id)continue;out.push({id:String(b.id),level:b.level||'',commander:b.commander||'',criteria:String(b.criteria||''),created:Number(b.created)||0,status:b.status||'open',charged:Number(b.charged)||0,budget:Number(b.budget)||120000,tickets:(Array.isArray(b.tickets)?b.tickets:[]).map(t=>({ticket:t.ticket,role:t.role,state:t.state,task:String(t.task||'').slice(0,300),reserved:Number(t.reserved)||0,used:t.used==null?null:Number(t.used),summary:String(t.summary||'').slice(0,300),model:t.spawn&&t.spawn.model||''}))});}catch{}}
   return out.sort((a,b)=>b.created-a.created).slice(0,30);
 }
-const ROLE_MEMBER={writer:'claude',reviewer:'claude',builder:'gemini',visual:'gemini',carbon:'gemini',architect:'gpt',scout:'genny'};
+const ROLE_MEMBER={writer:'fable',reviewer:'fable',builder:'neon',visual:'hydrogen',carbon:'carbon',architect:'astra',scout:'deepseek',challenger:'grok'};
 function teamState(dataDir){const r=loadRoster(dataDir),bs=boards(),stats={};for(const b of bs)for(const t of b.tickets||[]){const mid=ROLE_MEMBER[t.role];if(!mid)continue;const s=stats[mid]=stats[mid]||{tickets:0,reserved:0,used:0,unknown:0};s.tickets++;s.reserved+=Number(t.reserved)||0;if(t.used==null)s.unknown++;else s.used+=Number(t.used)||0;}return {playbook:r.playbook,members:r.members,boards:bs,stats};}
 function redact(text){
   let out=String(text||''),n=0;
@@ -119,4 +141,4 @@ function redact(text){
   sub(/\b(sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer\s+[A-Za-z0-9._-]{20,})\b/g,()=>'***');
   return {text:out,redacted:n>0,count:n};
 }
-module.exports={options,prepare,wrap,clean,child,stop,list,usage,teamState,saveMember,redact,PLAYBOOK,routes,commanders};
+module.exports={options,prepare,wrap,clean,child,stop,list,usage,teamState,saveMember,addMember,deleteMember,redact,PLAYBOOK,routes,commanders};

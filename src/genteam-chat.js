@@ -20,6 +20,7 @@ module.exports = function createTeamChat({ dataDir, newBackend, team }) {
     fs.renameSync(tmp, FILE);
   }
   function memberKey(m) { return 'agent:main:genteam:' + m.id; }
+  const isCoordinator = m => !!m && (m.id === 'spark' || /commander|指挥官|总指挥|coordinator|协调者/i.test(String(m.role || '')));
 
   function onEvent(key, o) {
     if (!o || o.event !== 'chat') return;
@@ -99,7 +100,7 @@ module.exports = function createTeamChat({ dataDir, newBackend, team }) {
       }
     }
     if (wanted.length) return [...new Map(wanted.map(m => [m.id, m])).values()];
-    const coord = all.find(m => m.id === 'spark') || all[0];
+    const coord = all.find(isCoordinator) || all[0];
     return coord ? [coord] : [];
   }
   function stripMentions(text, members) {
@@ -135,7 +136,7 @@ module.exports = function createTeamChat({ dataDir, newBackend, team }) {
         const active = !!(s && s.hasActiveRun);
         let msg;
         // Spark (default coordinator, not @all broadcast) automatically runs the GenTeam Skill playbook.
-        if (!isAll && m.id === 'spark') {
+        if (!isAll && isCoordinator(m)) {
           const opts = await team.options(newBackend);
           let alias = null;
           if (m.model && m.model !== 'auto') { const hit = opts.commanders.find(c => c.id === m.model && c.available); if (hit) alias = hit.alias; }

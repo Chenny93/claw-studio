@@ -891,13 +891,13 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
   <div class="logst"><span id="logfile"></span><span id="logcount"></span><span>日志中的 API key、GitHub PAT 等密钥已自动遮盖（连接 ID、运行 ID 不是密钥，保留原样）</span></div>
 </div></div>
 <div class="modal" id="teamm"><div class="card">
-  <div class="mh"><h3>👥 GenTeam 团队</h3><button class="ib" id="teamclose">✕</button></div>
+  <div class="mh"><h3>👥 GenTeam 团队</h3><button id="teamAdd" class="pbtn" style="height:30px;padding:0 10px;font-size:12px;margin-left:auto;margin-right:8px">＋ 新增成员</button><button class="ib" id="teamclose">✕</button></div>
   <div class="mb">
     <div class="hint" id="teamnote">本地 GenTeam 名册与任务记录。成员档案保存在 Claw Studio 数据目录；修改只影响本地团队面板，不改动 OpenClaw 配置。</div>
     <div style="display:flex;gap:8px;margin-top:12px;align-items:center"><button id="teamMainOpen" class="pbtn" style="height:32px;padding:0 12px;font-size:12px">💬 打开团队群聊</button><span class="hint">团队群聊已移到主聊天区，与普通会话并排切换。</span></div>
     <div class="jobs" id="teamroster" style="margin-top:14px"><div class="hint">加载中…</div></div>
     <div class="frm" id="teamform">
-      <div class="ttl">编辑成员</div>
+      <div class="ttl" id="teamformtitle">编辑成员</div>
       <label>名称</label><input id="tm_name" maxlength="80">
       <label>角色/专长</label><input id="tm_role" maxlength="120">
       <label>模型</label><select id="tm_model"></select>
@@ -3278,7 +3278,7 @@ $('#c_add').onclick=async()=>{
 };
 
 // ---------- GenTeam 名册与任务 ----------
-let teamState=null,teamSel='spark',teamLoaded=0;
+let teamState=null,teamSel='spark',teamNew=false,teamLoaded=0;
 const TEAM_BS={open:['进行中','off'],accepted:['已验收','ok'],paused:['已暂停','err'],closed:['已关闭','off']};
 const TEAM_TS={running:['运行中','run'],pass:['完成','ok'],revise:['需返工','err'],blocked:['阻塞','err']};
 function fillTeamModels(cur){
@@ -3292,8 +3292,9 @@ function fillTeamModels(cur){
 function renderTeamPanel(){
   if(!teamState)return;const members=teamState.members||[];const stats=teamState.stats||{};
   const host=$('#teamroster');
-  host.innerHTML=members.map(m=>{const st=stats[m.id];const statTxt=st&&st.tickets?(' · 任务 '+st.tickets+' 次 · 实耗 '+fmtN(st.used||0)+' tokens'+(st.unknown?'（'+st.unknown+' 次未知）':'')):'';return '<div class="job" data-tmid="'+esc(m.id)+'"><div class="ji"><div class="jn">'+esc(m.emoji||'👤')+' '+esc(m.name)+' <span class="pill '+(m.id===teamSel?'ok':'off')+'">'+esc(m.role)+'</span>'+(m.enabled===false?'<span class="pill err">停用</span>':'')+'</div><div class="jd">'+esc(m.id)+' · '+(m.model==='auto'?'Auto（自动选择/跟随指挥官）':esc(m.model))+(m.thinking?' · 思考 '+esc(m.thinking):'')+esc(statTxt)+'</div><div class="jm" style="white-space:normal">'+esc((m.instructions||'').slice(0,220))+'</div></div><button class="pbtn" style="height:30px;padding:0 12px;font-size:12px" data-tmedit="'+esc(m.id)+'">编辑</button></div>';}).join('')||'<div class="hint">还没有团队成员</div>';
-  const m=members.find(x=>x.id===teamSel)||members[0];if(m){teamSel=m.id;$('#tm_name').value=m.name||'';$('#tm_role').value=m.role||'';fillTeamModels(m.model||'auto');$('#tm_think').value=m.thinking||'';$('#tm_inst').value=m.instructions||'';}
+  host.innerHTML=members.map(m=>{const st=stats[m.id];const statTxt=st&&st.tickets?(' · 任务 '+st.tickets+' 次 · 实耗 '+fmtN(st.used||0)+' tokens'+(st.unknown?'（'+st.unknown+' 次未知）':'')):'';return '<div class="job" data-tmid="'+esc(m.id)+'"><div class="ji"><div class="jn">'+esc(m.emoji||'👤')+' '+esc(m.name)+' <span class="pill '+(m.id===teamSel?'ok':'off')+'">'+esc(m.role)+'</span>'+(m.enabled===false?'<span class="pill err">停用</span>':'')+'</div><div class="jd">'+esc(m.id)+' · '+(m.model==='auto'?'Auto（自动选择/跟随指挥官）':esc(m.model))+(m.thinking?' · 思考 '+esc(m.thinking):'')+esc(statTxt)+'</div><div class="jm" style="white-space:normal">'+esc((m.instructions||'').slice(0,220))+'</div></div><div style="display:flex;gap:6px;flex-shrink:0"><button class="pbtn" style="height:30px;padding:0 12px;font-size:12px" data-tmedit="'+esc(m.id)+'">编辑</button><button class="pbtn" style="height:30px;padding:0 10px;font-size:12px;background:var(--bad);border-color:var(--bad);color:#fff" data-tmdel="'+esc(m.id)+'" data-tmname="'+esc(m.name)+'">删除</button></div></div>';}).join('')||'<div class="hint">还没有团队成员</div>';
+  $('#teamformtitle').textContent=teamNew?'新增成员':'编辑成员';
+  if(!teamNew){const m=members.find(x=>x.id===teamSel)||members[0];if(m){teamSel=m.id;$('#tm_name').value=m.name||'';$('#tm_role').value=m.role||'';fillTeamModels(m.model||'auto');$('#tm_think').value=m.thinking||'';$('#tm_inst').value=m.instructions||'';}else{teamSel='';$('#tm_name').value='';$('#tm_role').value='';fillTeamModels('auto');$('#tm_think').value='';$('#tm_inst').value='';}}
   const B=teamState.boards||[];const bh=$('#teamboard');
   bh.innerHTML=B.length?B.map(b=>{const st=TEAM_BS[b.status]||[b.status||'未知','off'];const tk=(b.tickets||[]).map(t=>{const ts=TEAM_TS[t.state]||[t.state||'','off'];return '<span class="pill '+ts[1]+'">'+esc(t.role)+' · '+ts[0]+'</span>';}).join(' ');const rows=(b.tickets||[]).map(t=>{const ts=TEAM_TS[t.state]||[t.state||'','off'];return '<div class="ri"><span class="rt">#'+esc(t.ticket)+' '+esc(t.role)+'</span> <span class="rs"><span class="pill '+ts[1]+'">'+ts[0]+'</span></span><span class="rm" style="display:block;white-space:pre-wrap">模型 '+esc(t.model||'—')+' · 预留 '+fmtN(t.reserved||0)+' · 实耗 '+(t.used==null?'unknown':fmtN(t.used))+' tokens\n任务：'+esc(t.task||'')+'\n回执：'+esc(t.summary||'未回执')+'</span></div>';}).join('');const det=(b.tickets||[]).length?'<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;color:var(--fg2)">派单回执（'+b.tickets.length+'）</summary>'+rows+'</details>':'';return '<div class="job"><div class="ji"><div class="jn">'+esc(b.criteria||b.id)+' <span class="pill '+st[1]+'">'+st[0]+'</span>'+(b.level?'<span class="pill off">'+esc(b.level)+'</span>':'')+'</div><div class="jd">任务 '+esc(b.id)+' · 指挥官 '+esc(b.commander||'—')+' · 已用 '+fmtN(b.charged||0)+' / '+fmtN(b.budget||0)+' tokens · '+((b.tickets||[]).length)+' 次派单</div><div class="jm">'+(tk||'<span class="hint">还没有派单</span>')+'</div>'+det+'</div></div>';}).join(''):'<div class="hint" style="padding:8px 0">还没有本地团队任务记录。启用 GenTeam 并让它处理复杂任务后会出现在这里。</div>';
   $('#teamplaybook').textContent=teamState.playbook?('协调规则：'+teamState.playbook):'';
@@ -3373,7 +3374,7 @@ async function sendTeamChat(){const inp=$('#teamMainInput');const msg=teamInputT
 function stopTeamChatPoll(){clearInterval(teamChatTimer);teamChatTimer=0;}
 function openTeamChat(){try{closePops();}catch{}const m=$('#main');teamChatWasHome=m.classList.contains('home');m.classList.remove('home');m.classList.add('team-view');$('#teamMain').hidden=false;const sb=$('#teamChatSide');if(sb)sb.classList.add('on');loadTeamChat();if(!teamChatTimer)teamChatTimer=setInterval(()=>{if(!$('#teamMain').hidden)loadTeamChat();},1500);}
 function closeTeamChat(){const m=$('#main');m.classList.remove('team-view');const tm=$('#teamMain');if(tm)tm.hidden=true;stopTeamChatPoll();const sb=$('#teamChatSide');if(sb)sb.classList.remove('on');if(teamChatWasHome&&!m.classList.contains('team-view'))m.classList.add('home');teamChatWasHome=false;}
-function openTeamModal(){$('#teamm').style.display='flex';loadTeamPanel(true);}
+function openTeamModal(){teamNew=false;$('#teamm').style.display='flex';loadTeamPanel(true);}
 $('#teamtool').onclick=openTeamModal;
 $('#teamclose').onclick=()=>{$('#teamm').style.display='none';};
 $('#teamm').onclick=e=>{if(e.target.id==='teamm')$('#teamm').style.display='none';};
@@ -3381,11 +3382,16 @@ $('#teamMainOpen').onclick=()=>{$('#teamm').style.display='none';openTeamChat();
 $('#teamchatbtn').onclick=openTeamChat;
 $('#teamChatSide').onclick=openTeamChat;
 $('#teamMainClose').onclick=closeTeamChat;
-$('#teamMainRoster').onclick=()=>{$('#teamm').style.display='flex';loadTeamPanel(true);};
+$('#teamMainRoster').onclick=()=>{teamNew=false;$('#teamm').style.display='flex';loadTeamPanel(true);};
 $('#teamMainSend').onclick=sendTeamChat;
 
-$('#teamroster').onclick=e=>{const b=e.target.closest('[data-tmedit]');if(b){teamSel=b.dataset.tmedit;renderTeamPanel();}};
-$('#tm_save').onclick=async()=>{if(!teamSel)return;$('#tm_msg').textContent='保存中…';try{teamState=await api('/api/genteam/team',{id:teamSel,name:$('#tm_name').value,role:$('#tm_role').value,model:$('#tm_model').value,thinking:$('#tm_think').value,instructions:$('#tm_inst').value});teamLoaded=Date.now();renderTeamPanel();toast('成员档案已保存');}catch(e){$('#tm_msg').textContent='⚠ '+e.message;}};
+$('#teamAdd').onclick=()=>{teamNew=true;teamSel='';$('#tm_name').value='';$('#tm_role').value='';fillTeamModels('auto');$('#tm_think').value='';$('#tm_inst').value='';$('#tm_msg').textContent='';$('#teamformtitle').textContent='新增成员';$('#tm_name').focus();};
+$('#teamroster').onclick=async e=>{
+  const del=e.target.closest('[data-tmdel]');
+  if(del){const id=del.dataset.tmdel,name=del.dataset.tmname||id;if(!confirm('确定从 GenTeam 名册删除成员「'+name+'」？'))return;try{teamState=await api('/api/genteam/team',{action:'delete',id});teamLoaded=Date.now();if(teamSel===id)teamSel=(teamState.members[0]||{}).id||'';teamNew=false;renderTeamPanel();toast('成员已删除');}catch(err){toast('删除失败：'+err.message);}return;}
+  const b=e.target.closest('[data-tmedit]');if(b){teamNew=false;teamSel=b.dataset.tmedit;renderTeamPanel();}
+};
+$('#tm_save').onclick=async()=>{if(!teamNew&&!teamSel)return;$('#tm_msg').textContent='保存中…';const wasNew=teamNew;try{const body={name:$('#tm_name').value,role:$('#tm_role').value,model:$('#tm_model').value,thinking:$('#tm_think').value,instructions:$('#tm_inst').value};if(wasNew)body.action='add';else body.id=teamSel;teamState=await api('/api/genteam/team',body);if(wasNew){teamNew=false;teamSel=(teamState.members[teamState.members.length-1]||{}).id||'';}teamLoaded=Date.now();renderTeamPanel();toast(wasNew?'成员已添加':'成员档案已保存');}catch(e){$('#tm_msg').textContent='⚠ '+e.message;}};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#teamm').style.display==='flex'){$('#teamm').style.display='none';stopTeamChatPoll();}});
 
 // ---------- 跨会话待办清单 ----------
