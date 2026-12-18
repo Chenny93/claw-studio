@@ -15,6 +15,8 @@ const { splitAttached, findImagePaths, resolveImagePath } = require('./attach');
 const C = require('./config');
 const { STATE, SDIR, WORKSPACE, LOGDIR, CLAW_EXE, ASAR, PORT } = C;
 fs.mkdirSync(C.DATA_DIR, { recursive: true });
+const teamChat = require('./genteam-chat')({ dataDir: C.DATA_DIR, newBackend, team });
+const todoStore = require('./todos')({ dataDir: C.DATA_DIR, newBackend });
 const UPLOADS = path.join(C.DATA_DIR, 'uploads');
 const META = path.join(C.DATA_DIR, 'meta.json');
 const GSK_PKG = path.join(C.CLAW_ROOT, 'bundled-resources', 'openclaw', 'node_modules', '@genspark', 'cli', 'package.json');
@@ -994,6 +996,12 @@ const newRoutes = {
   },
   // 子任务 → 网关会话列表里的 :subagent: 行
   'GET /api/genteam': async(u,res)=>send(res,200,await shareRead('genteam-options',()=>team.options(newBackend))),
+  'GET /api/genteam/team': async(u,res)=>send(res,200,team.teamState(C.DATA_DIR)),
+  'POST /api/genteam/team': async(u,res,req)=>{const b=JSON.parse(await readBody(req));send(res,200,team.saveMember(C.DATA_DIR,b));},
+  'GET /api/genteam/chat': async(u,res)=>send(res,200,await teamChat.getState()),
+  'POST /api/genteam/chat': async(u,res,req)=>{const b=JSON.parse(await readBody(req));send(res,200,await teamChat.send(b));},
+  'GET /api/todos': async(u,res)=>send(res,200,todoStore.getState()),
+  'POST /api/todos': async(u,res,req)=>{const b=JSON.parse(await readBody(req));if(b.action==='scan')send(res,200,await todoStore.scan());else if(b.action==='toggle')send(res,200,todoStore.setStatus(b.id,b.status));else if(b.action==='delete')send(res,200,todoStore.remove(b.id));else send(res,400,{error:'未知操作'});},
   'GET /api/genteam/usage': async(u,res)=>{
     const days=Math.min(90,Math.max(1,Math.trunc(+u.searchParams.get('days')||14)));
     const rows=await shareRead('native-list',()=>team.list(newBackend));
@@ -1005,8 +1013,19 @@ const newRoutes = {
     send(res,200,rows.filter(s=>s.key.includes(':subagent:')).map(team.child).filter(s=>!parent||s.parent===parent).sort((a,b)=>Number(b.status==='running')-Number(a.status==='running')||b.updatedAt-a.updatedAt));
   },
   'POST /api/subagents/abort': async(u,res,req)=>send(res,200,await team.stop(newBackend,JSON.parse(await readBody(req)))),
-  // 执行审批：当前待审批列表
-  'GET /api/approvals': async (u, res) => { const r = await newBackend.call('exec.approval.list', {}, 20000); send(res, 200, Array.isArray(r) ? r : (r.approvals || r.items || [])); },
+  // 执行/插件审批：当前待审批列表
+  'GET /api/approvals': async (u, res) => {
+    const [exec, plugin] = await Promise.all([
+      newBackend.call('exec.approval.list', {}, 20000).catch(() => []),
+      newBackend.call('plugin.approval.list', {}, 20000).catch(() => []),
+    ]);
+    const list = r => Array.isArray(r) ? r : (r && (r.approvals || r.items)) || [];
+    send(res, 200, [...list(exec).map(a => ({ ...a, approvalKind: a.approvalKind || 'exec' })), ...list(plugin).map(a => ({ ...a, approvalKind: 'plugin' }))]);
+  },
+  // 结构化提问（ask_user）：当前会话待回答问题 + 回答/跳过
+  'GET /api/questions': async (u, res) => send(res, 200, { questions: await newBackend.listQuestions(u.searchParams.get('key') || '') }),
+  'GET /api/question': async (u, res) => { const q = await newBackend.getQuestion(u.searchParams.get('id') || ''); if (!q) return send(res, 404, { error: '问题不存在或已结束' }); send(res, 200, { question: q }); },
+  'POST /api/question/answer': async (u, res, req) => { const b = JSON.parse(await readBody(req) || '{}'); const r = await newBackend.resolveQuestion({ id: b.id, answers: b.answers, cancel: !!b.cancel }); send(res, 200, { ok: true, question: r }); },
   // 日志：网关日志读独立网关的
   'GET /api/logs': async (u, res) => {
     const src = u.searchParams.get('src') || 'gateway';
@@ -1018,7 +1037,15 @@ const newRoutes = {
   // 定时任务：运行记录 + 增删改跑（以前会改到 Genspark 的定时任务！）
   'GET /api/cron/runs': async (u, res) => {
     const r = await newBackend.call('cron.runs', { id: u.searchParams.get('id'), limit: 20 });
-    send(res, 200, (r.entries || []).map(e => ({ ts: e.ts, runAtMs: e.runAtMs, status: e.status, error: e.error || '', summary: e.summary || '', durationMs: e.durationMs, model: e.model || '', sessionKey: e.sessionKey || '' })));
+    send(res, 200, (r.entries || []).map(e => ({ ts: e.ts, runAtMs: e.runAtMs, runId: e.runId || '', status: e.status, completionStatus: e.completionStatus || '', error: e.error || '', summary: e.summary || '', durationMs: e.durationMs, model: e.model || '', sessionKey: e.sessionKey || '', delivered: e.delivered, deliveryStatus: e.deliveryStatus || '', delivery: e.delivery || null })));
+  },
+  'GET /api/cron/history': async (u, res) => {
+    const id = u.searchParams.get('id'), runId = u.searchParams.get('runId');
+    if (!id || !runId) return send(res, 400, { error: '缺少任务或运行标识' });
+    const r = await newBackend.call('cron.history', { id, runId, limit: 200 }, 30000);
+    const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.filter(x => x && x.type === 'text').map(x => x.text || '').join('\n') : '';
+    const messages = (r.messages || []).filter(m => m && (m.role === 'user' || m.role === 'assistant')).map(m => ({ role: m.role, text: textOf(m.content).trim(), ts: m.timestamp || null })).filter(m => m.text);
+    send(res, 200, { messages, nextCursor: r.nextCursor || null });
   },
   'POST /api/cron': async (u, res, req) => {
     const { action, id, job, patch } = JSON.parse(await readBody(req)); let r;
@@ -1028,6 +1055,43 @@ const newRoutes = {
     else if (action === 'run') r = await newBackend.call('cron.run', { id, mode: 'force' });
     else return send(res, 400, { error: 'bad action' });
     send(res, 200, { ok: true, result: r });
+  },
+  // 会话管理：单个删除/归档或批量操作（精确 sessionId 校验）
+  'POST /api/sessions/bulk': async (u, res, req) => {
+    const body = JSON.parse(await readBody(req)); const action = String(body.action || '');
+    const keys = [...new Set((Array.isArray(body.keys) ? body.keys : body.key ? [body.key] : []).map(String).filter(Boolean))];
+    if (!['archive', 'unarchive', 'delete'].includes(action) || !keys.length) return send(res, 400, { error: '无效操作或空会话列表' });
+    const results = [];
+    for (const key of keys) {
+      try {
+        const d = await newBackend.call('sessions.describe', { key }, 20000); const s = d.session || d;
+        if (!s || !s.sessionId) throw Error('会话不存在或已删除');
+        if (action === 'delete') {
+          if (s.hasActiveRun) throw Error('会话正在运行，请先停止');
+          const p = { key, expectedSessionId: s.sessionId };
+          if (s.lifecycleRevision != null) p.expectedLifecycleRevision = s.lifecycleRevision;
+          await newBackend.call('sessions.delete', p, 60000);
+        } else {
+          const archived = action === 'archive';
+          if (archived && s.hasActiveRun) throw Error('会话正在运行，请先停止后再归档');
+          await newBackend.call('sessions.patch', { key, archived, expectedSessionId: s.sessionId }, 30000);
+        }
+        results.push({ key, ok: true });
+      } catch (e) { results.push({ key, ok: false, error: e.message }); }
+    }
+    send(res, 200, { results });
+  },
+  // 空闲压缩（后台自动摘要）：读取 / 切换；默认显式关闭以保留原始历史与元数据
+  'GET /api/compaction': async (u, res) => {
+    const r = await newBackend.call('config.get', {}, 20000); const c = r.config || {}; const d = (c.agents && c.agents.defaults) || {}; const comp = d.compaction || {};
+    send(res, 200, { idle: comp.idle !== false, enabled: comp.enabled !== false, keepWarm: d.promptCacheKeepWarm !== false, rev: r.configRevisionHash || null });
+  },
+  'POST /api/compaction': async (u, res, req) => {
+    const body = JSON.parse(await readBody(req)); if (typeof body.idle !== 'boolean') return send(res, 400, { error: '需要 idle 布尔值' });
+    const cur = await newBackend.call('config.get', {}, 20000);
+    await newBackend.call('config.patch', { raw: JSON.stringify({ agents: { defaults: { compaction: { idle: body.idle } } } }), baseHash: cur.hash }, 30000);
+    const r = await newBackend.call('config.get', {}, 20000); const c = r.config || {}; const d = (c.agents && c.agents.defaults) || {}; const comp = d.compaction || {};
+    send(res, 200, { idle: comp.idle !== false, enabled: comp.enabled !== false, keepWarm: d.promptCacheKeepWarm !== false, rev: r.configRevisionHash || null });
   },
   // 改名 / 置顶 → 存进网关（sessions.patch label / pinned）
   'POST /api/meta': async (u, res, req) => {
@@ -1137,7 +1201,12 @@ const newRoutes = {
   'POST /api/abort': async (u, res, req) => { const { key,runId,sessionId } = JSON.parse(await readBody(req)); const result=await newBackend.abort(key,runId,sessionId); send(res, 200, { ok: true, ...result }); },
   'GET /api/skills': async (u, res) => { const s = await newBackend.call('skills.status', {}); send(res, 200, (s.skills || []).filter(k => k.eligible && !k.disabled).map(k => ({ name: k.name, description: k.description }))); },
   'GET /api/cron': async (u, res) => send(res, 200, await newBackend.call('cron.list', { includeDisabled: true })),
-  'POST /api/approvals/resolve': async (u, res, req) => { const { id, decision } = JSON.parse(await readBody(req)); await newBackend.call('exec.approval.resolve', { id, decision }); send(res, 200, { ok: true }); },
+  'POST /api/approvals/resolve': async (u, res, req) => {
+    const { id, decision } = JSON.parse(await readBody(req));
+    const method = String(id || '').startsWith('plugin:') ? 'plugin.approval.resolve' : 'exec.approval.resolve';
+    await newBackend.call(method, { id, decision });
+    send(res, 200, { ok: true });
+  },
   'GET /api/ctxcost': async (u, res) => { let last = null; try { const h = await newBackend.call('chat.history', { sessionKey: u.searchParams.get('key'), limit: 40 }, 20000); for (const m of h.messages || []) if (m.role === 'assistant' && m.usage) last = Object.assign({}, m.usage, { at: m.timestamp || 0, model: m.model || '' }); } catch {} send(res, 200, { report: null, last }); },
   'GET /api/info': async(u,res)=>{const st=await newBackend.status();send(res,200,{openclaw:st.server||st.openclaw,backend:'new',backendState:st.state,backendError:st.error});},
   'POST /api/send': async (u, res, req) => {
@@ -1159,8 +1228,9 @@ const newRoutes = {
       if (/^image\//.test(f.mime||'') && buf.length<=5e6) attachments.push({type:'image',mimeType:f.mime,fileName:f.name,content:f.b64});
     }
     let text=(message||'').trim(); if(saved.length) text+=(text?'\n\n':'')+'[Attached files]\n'+saved.join('\n');
+    let redacted=false; if(plan){const rr=team.redact(text);if(rr.redacted){text=rr.text;redacted=true;}}
     const r=await newBackend.send({key,message:team.wrap(text,plan,session,submissionId),attachments,submissionId,sessionId:session.sessionId,goalAt:body.goalAt,followup:body.followup||session.hasActiveRun});
-    send(res,200,{ok:true,key,runId:r.runId||submissionId,sessionId:session.sessionId,status:r.status,queued:r.queued,saved});
+    send(res,200,{ok:true,key,runId:r.runId||submissionId,sessionId:session.sessionId,status:r.status,queued:r.queued,saved,redacted});
   },
   'GET /api/events': async (u, res, req) => {
     const key = u.searchParams.get('key');

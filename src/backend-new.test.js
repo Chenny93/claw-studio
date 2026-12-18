@@ -118,3 +118,37 @@ test('Queued withdrawal: exact pending input only, never stop a claimed or activ
  receipt.state='pending';assert.equal((await b.withdraw(q)).cancelled,true);assert.deepEqual(calls[0],{sessionKey:'test',sessionId:'sid',runId:'second',discardPendingInput:true});
  ack.aborted=false;assert.equal((await b.withdraw(q)).cancelled,false);assert.equal(calls.length,2);assert(calls.every(p=>p.discardPendingInput&&p.runId==='second'));
 });
+
+test('ask_user questions: pending list, event normalization, resolve and cancel',async t=>{
+  const runtimeDir=fs.mkdtempSync(path.join(os.tmpdir(),'cs-question-'));
+  t.after(()=>fs.rmSync(runtimeDir,{force:true,recursive:true}));
+  const file=path.join(runtimeDir,'connector','gw-new.mjs');fs.mkdirSync(path.dirname(file));
+  fs.writeFileSync(file,`export const calls=[],listeners=[];
+    export const createNewGateway=()=>({connect:async()=>({features:{capabilities:[]}}),on:f=>listeners.push(f),call:async(method,p)=>{
+      calls.push({method,p});
+      if(method==='question.list')return {questions:[{id:'q1',status:'pending',sessionKey:'agent:main:one',questions:[]},{id:'q2',status:'pending',sessionKey:'agent:main:two',questions:[]}]};
+      if(method==='question.get')return {question:{id:p.id,status:'pending',questions:[]}};
+      if(method==='question.resolve')return {id:p.id,status:p.cancel?'cancelled':'answered',answers:p.answers};
+      throw Error('unexpected '+method);
+    }});`);
+  const mod=await import(require('node:url').pathToFileURL(file).href);
+  const b=create({runtimeDir});
+  assert.deepEqual((await b.listQuestions('agent:main:one')).map(q=>q.id),['q1']);
+  assert.equal((await b.listQuestions('')).length,2);
+  assert.equal((await b.getQuestion('q1')).id,'q1');
+  const done=await b.resolveQuestion({id:'q1',answers:{choice:['A']}});
+  assert.equal(done.status,'answered');
+  assert.deepEqual(mod.calls.at(-1),{method:'question.resolve',p:{id:'q1',answers:{answers:{choice:['A']}}}});
+  const cancelled=await b.resolveQuestion({id:'q2',cancel:true});
+  assert.equal(cancelled.status,'cancelled');
+  assert.deepEqual(mod.calls.at(-1),{method:'question.resolve',p:{id:'q2',cancel:true}});
+  await assert.rejects(b.resolveQuestion({id:'q1',answers:{}}));
+  await assert.rejects(b.resolveQuestion({id:'q1',answers:{'Bad-id':['A']}}));
+  await assert.rejects(b.resolveQuestion({id:'q1',answers:{ok:['']}}));
+  assert.equal(mod.calls.filter(c=>c.method==='question.resolve').length,2);
+  const events=[];await b.subscribe('agent:main:one',e=>events.push(e));
+  mod.listeners.forEach(fn=>fn({event:'question.requested',payload:{id:'q1',status:'pending',sessionKey:'agent:main:one',questions:[]}}));
+  mod.listeners.forEach(fn=>fn({event:'question.requested',payload:{id:'q2',status:'pending',sessionKey:'agent:main:two',questions:[]}}));
+  mod.listeners.forEach(fn=>fn({event:'question.resolved',payload:{id:'q1',status:'answered',sessionKey:'agent:main:one',questions:[],answers:{answers:{}}}}));
+  assert.deepEqual(events.map(e=>[e.event,e.payload.id]),[['question.requested','q1'],['question.resolved','q1']]);
+});

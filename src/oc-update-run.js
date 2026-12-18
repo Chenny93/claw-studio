@@ -35,6 +35,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Find the gateway's PID on the loopback listener (netstat on Windows, ss/proc on Linux).
 const listenPids = () => platform.listenPids(PORT);
 async function stopGateway() {
+  if (platform.isLinux) {
+    const unit = process.env.CLAW_GATEWAY_UNIT || 'claw-gateway.service';
+    try { spawnSync('systemctl', ['--user', 'stop', unit], { stdio: 'ignore', timeout: 30000 }); } catch {}
+  }
   try {
     for (const pid of listenPids()) { await new Promise(res => platform.killTree(pid, res)); }
   } catch {}

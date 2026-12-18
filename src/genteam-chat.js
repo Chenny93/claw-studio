@@ -1,0 +1,185 @@
+// GenTeam group chat: persistent per-member OpenClaw sessions + parallel @all routing
+const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
+
+module.exports = function createTeamChat({ dataDir, newBackend, team }) {
+  const FILE = path.join(dataDir, 'genteam-chat.json');
+  let cache = null;
+  const subs = new Map(); // member sessionKey -> unsubscribe
+
+  function load() {
+    if (!cache) {
+      try { cache = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { cache = { rounds: [] }; }
+      if (!Array.isArray(cache.rounds)) cache.rounds = [];
+    }
+    return cache;
+  }
+  function save() {
+    fs.mkdirSync(dataDir, { recursive: true });
+    const tmp = FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(cache, null, 2));
+    fs.renameSync(tmp, FILE);
+  }
+  function memberKey(m) { return 'agent:main:genteam:' + m.id; }
+
+  function onEvent(key, o) {
+    if (!o || o.event !== 'chat') return;
+    const p = o.payload || {};
+    if (!p || !p.runId) return;
+    if (p.state !== 'final' && p.state !== 'error' && p.state !== 'aborted') return;
+    let text = '';
+    if (p.message && Array.isArray(p.message.content)) text = p.message.content.filter(c => c && c.type === 'text').map(c => c.text || '').join('\n');
+    finishRun(key, p.runId, p.state, text, p.errorMessage || '');
+  }
+  async function finishRun(key, runId, state, text, error) {
+    if (state === 'final' && key) {
+      try {
+        const page = await newBackend.history(key, undefined, [], true);
+        const rows = (page && page.rows) || [];
+        const last = [...rows].reverse().find(r => r && r.role === 'assistant' && r.text && String(r.text).trim());
+        if (last) text = last.text;
+      } catch {}
+    }
+    const st = load();
+    let changed = false;
+    for (const r of st.rounds) for (const t of r.targets || []) {
+      if (t.runId === runId && t.status === 'running') {
+        t.status = state === 'final' ? 'done' : (state === 'error' ? 'error' : 'cancelled');
+        t.text = text || '';
+        t.error = error || '';
+        t.updatedAt = Date.now();
+        changed = true;
+      }
+    }
+    if (changed) save();
+  }
+
+  async function ensureSession(m) {
+    const key = memberKey(m);
+    let info = null;
+    try { const d = await newBackend.call('sessions.describe', { key }, 15000); info = d.session || d; } catch {}
+    if (!info || !info.sessionId) {
+      const body = { key, label: 'GenTeam:' + m.name };
+      if (m.model && m.model !== 'auto') body.model = m.model;
+      if (['low', 'medium', 'high'].includes(m.thinking)) body.thinkingLevel = m.thinking;
+      try {
+        await newBackend.call('sessions.create', body, 60000);
+      } catch {}
+      try { const d = await newBackend.call('sessions.describe', { key }, 15000); info = d.session || d; } catch {}
+    }
+    if (info && info.sessionId) {
+      const sid = info.sessionId;
+      if (m.model && m.model !== 'auto') {
+        const cur = [info.modelProvider, info.model].filter(Boolean).join('/');
+        if (cur !== m.model && info.model !== m.model) {
+          try { await newBackend.call('sessions.patch', { key, model: m.model, expectedSessionId: sid }, 30000); } catch {}
+        }
+      }
+      if (['low', 'medium', 'high'].includes(m.thinking) && info.thinkingLevel !== m.thinking) {
+        try { await newBackend.call('sessions.patch', { key, thinkingLevel: m.thinking, expectedSessionId: sid }, 30000); } catch {}
+      }
+      if (!subs.has(key)) {
+        try {
+          const off = await newBackend.subscribe(key, o => onEvent(key, o), false, false);
+          if (typeof off === 'function') subs.set(key, off);
+        } catch {}
+      }
+    }
+    return key;
+  }
+
+  function resolveTargets(text, members) {
+    const all = members.filter(m => m.enabled !== false);
+    if (/@(所有智能体|all)(?![A-Za-z0-9_])/i.test(text)) return all;
+    const wanted = [];
+    for (const m of all) {
+      const names = [m.name, m.id].filter(Boolean);
+      for (const name of names) {
+        const re = new RegExp('@' + String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z0-9_])', 'i');
+        if (re.test(text)) { wanted.push(m); break; }
+      }
+    }
+    if (wanted.length) return [...new Map(wanted.map(m => [m.id, m])).values()];
+    const coord = all.find(m => m.id === 'spark') || all[0];
+    return coord ? [coord] : [];
+  }
+  function stripMentions(text, members) {
+    let out = text;
+    const names = [...members.map(m => m.name), ...members.map(m => m.id), '所有智能体', 'all'].filter(Boolean);
+    for (const name of names) {
+      const re = new RegExp('@' + String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*', 'ig');
+      out = out.replace(re, '');
+    }
+    return out.trim();
+  }
+
+  async function send({ message }) {
+    const st = load();
+    const state = team.teamState(dataDir);
+    const members = state.members || [];
+    let text = String(message || '').trim();
+    if (!text) throw Error('消息为空');
+    if (text.length > 8000) throw Error('消息过长（最多 8000 字）');
+    const targets = resolveTargets(text, members);
+    if (!targets.length) throw Error('没有可用的团队成员');
+    const red = team.redact(text);
+    if (red.redacted) text = red.text;
+    const clean = stripMentions(text, members) || text;
+    const isAll = /@(所有智能体|all)(?![A-Za-z0-9_])/i.test(text);
+    const round = { id: 'r-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex'), at: Date.now(), user: text, redacted: !!red.redacted, targets: [] };
+    round.targets = await Promise.all(targets.map(async m => {
+      const base = { memberId: m.id, memberName: m.name, emoji: m.emoji || '👤', runId: '', status: 'running', text: '', error: '', at: Date.now(), updatedAt: Date.now() };
+      try {
+        const key = await ensureSession(m);
+        let s = null;
+        try { const d = await newBackend.call('sessions.describe', { key }, 15000); s = d.session || d; } catch {}
+        const active = !!(s && s.hasActiveRun);
+        let msg;
+        // Spark (default coordinator, not @all broadcast) automatically runs the GenTeam Skill playbook.
+        if (!isAll && m.id === 'spark') {
+          const opts = await team.options(newBackend);
+          let alias = null;
+          if (m.model && m.model !== 'auto') { const hit = opts.commanders.find(c => c.id === m.model && c.available); if (hit) alias = hit.alias; }
+          if (!alias) { const c = opts.commanders.find(c => c.alias === 'neon' && c.available) || opts.commanders.find(c => c.available); alias = c && c.alias; }
+          if (!alias) throw Error('没有可用的 GenTeam 指挥官模型');
+          const submissionId = 'cs-' + crypto.randomUUID();
+          const body = { team: alias, submissionId, message: clean, create: false };
+          const plan = await team.prepare(newBackend, body);
+          if (s) {
+            const cur = [s.modelProvider, s.model].filter(Boolean).join('/');
+            if (cur !== plan.model && s.model !== plan.model) {
+              await newBackend.call('sessions.patch', { key, model: plan.model, expectedSessionId: s.sessionId }, 30000);
+              try { const d = await newBackend.call('sessions.describe', { key }, 15000); s = d.session || d; } catch {}
+            }
+          }
+          msg = team.wrap(clean, plan, s, submissionId);
+          base.skill = 'genteam';
+          base.skillAlias = alias;
+        } else {
+          const instr = String(m.instructions || '').slice(0, 1200);
+          msg = '[GenTeam 团队群聊]\n成员：' + m.name + '（' + m.role + '）\n身份指令：' + instr + '\n\n[用户消息]\n' + clean;
+        }
+        const params = { sessionKey: key, message: msg, idempotencyKey: 'gtmsg-' + round.id + '-' + m.id };
+        if (active) params.queueMode = 'followup';
+        const d = await newBackend.call('chat.send', params, 120000);
+        base.runId = d.runId || d.id || '';
+        return base;
+      } catch (e) {
+        base.status = 'error'; base.error = e.message; base.updatedAt = Date.now(); return base;
+      }
+    }));
+    st.rounds.push(round);
+    if (st.rounds.length > 80) st.rounds.splice(0, st.rounds.length - 80);
+    save();
+    return round;
+  }
+
+  async function getState() {
+    const st = load();
+    const s = team.teamState(dataDir);
+    return {
+      rounds: st.rounds.slice(-50),
+      members: (s.members || []).map(m => ({ id: m.id, name: m.name, emoji: m.emoji || '👤', role: m.role, model: m.model, thinking: m.thinking, enabled: m.enabled !== false }))
+    };
+  }
+  return { send, getState, _resolveTargets: resolveTargets };
+};

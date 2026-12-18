@@ -68,6 +68,8 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
       thinkingLevel:s.thinkingLevel??null, reasoningLevel:s.reasoningLevel??null,
       fastMode:s.fastMode??null,effectiveFastMode:s.effectiveFastMode??null,
       contextWindow:s.contextWindow??null,revision:s.sessionModelRevision,
+      promptCacheExpiresAt:s.promptCacheExpiresAt??null,promptCacheKeepWarm:s.promptCacheKeepWarm??null,
+      agentRuntime:s.agentRuntime||null,runtimeLocked:!!s.runtimeSelectionLocked,
       activeModel:s.activeModel,activeProvider:s.activeModelProvider,
       estimatedCostUsd:s.estimatedCostUsd??null,fresh:s.totalTokensFresh??null,
       budget:valid?{used:budget.estimatedPromptTokens,max:budget.contextTokenBudget,
@@ -101,7 +103,8 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
     const created = s.createdAt || null;
     return {
       backgroundCount:s.backgroundProcessCount??0, hasMessages:s.hasMessages, category:s.category||null, controls:controls(s), key: s.key, sessionId: s.sessionId, hasActiveRun: s.hasActiveRun, activeRunIds: s.activeRunIds || [], label: s.label || '', name:s.label||(s.displayName&&s.displayName!==s.key.split(':').pop()?s.displayName:''), topic:titles[s.sessionId]||'',
-      pinned: !!s.pinned, preview: titles[s.sessionId] || s.label || (s.isMain || s.classification === 'main' ? '主会话' : s.archived ? '(已归档会话)' : ''), updatedAt: s.updatedAt || s.lastActivityAt || 0, createdAt: created,
+      pinned: !!s.pinned, unread: !!s.unread, status: s.status || '', runtime: (s.agentRuntime && (s.agentRuntime.id || s.agentRuntime.name)) || (typeof s.agentRuntime === 'string' ? s.agentRuntime : '') || null, runtimeLocked: !!s.runtimeSelectionLocked, lifecycleRevision: s.lifecycleRevision ?? null,
+      preview: titles[s.sessionId] || s.label || (s.isMain || s.classification === 'main' ? '主会话' : s.archived ? '(已归档会话)' : ''), updatedAt: s.updatedAt || s.lastActivityAt || 0, createdAt: created,
       model: s.model || '', provider: s.modelProvider || '', tokens: s.totalTokens || ((s.inputTokens || 0) + (s.outputTokens || 0)), size: 0,
       ctxUsed: s.totalTokens ?? null, ctxMax: s.contextTokens || null, compactions: s.compactionCount || 0,
       kind: s.key.includes(':subagent:') ? 'subagent' : s.key.includes(':cron:') ? 'cron' : s.isMain ? 'main' : 'chat', parent: s.spawnedBy || '', backend: 'new',
@@ -109,7 +112,7 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
   }
   async function listSessions() {
     const r = { sessions: [] }; for (let off = 0, i = 0; i < 40; i++) { const p = await call('sessions.list', { limit: 500, offset: off, archived: 'all', includeDerivedTitles:false, includeLastMessage:false }, 60000); r.sessions.push(...(p.sessions || [])); if (!p.hasMore || p.nextOffset == null || p.nextOffset <= off) break; off = p.nextOffset; } // paged: gateway caps each page
-    return (r.sessions || []).filter(s => !/:subagent:/.test(s.key)).map(s => Object.assign(mapSession(s), { archived: !!s.archived })).sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
+    return (r.sessions || []).filter(s => !/:subagent:/.test(s.key) && !/:genteam:/.test(s.key)).map(s => Object.assign(mapSession(s), { archived: !!s.archived })).sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
   }
   async function transcript(key) {
     return project((await call('chat.history', { sessionKey: key, limit: 500 }, 30000)).messages || []);
@@ -304,6 +307,34 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
     return call('chat.abort',{sessionKey:key,runId,sessionId,userInitiated:true});
   }
 
+  // ---- 结构化提问（ask_user）：列出/读取/回答/跳过网关待回答问题 ----
+  async function listQuestions(key) {
+    const r = await call('question.list', {}, 20000);
+    const qs = Array.isArray(r && r.questions) ? r.questions : [];
+    return key ? qs.filter(q => q && q.sessionKey === key) : qs;
+  }
+  async function getQuestion(id) {
+    if (!id || typeof id !== 'string') throw Error('缺少问题标识');
+    const r = await call('question.get', { id }, 20000);
+    return (r && r.question) || null;
+  }
+  async function resolveQuestion({ id, answers, cancel }) {
+    if (!id || typeof id !== 'string') throw Error('缺少问题标识');
+    let p;
+    if (cancel) p = { id, cancel: true };
+    else {
+      if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw Error('缺少回答');
+      const clean = {};
+      for (const [qid, vals] of Object.entries(answers)) {
+        if (!/^[a-z][a-z0-9_]*$/.test(qid) || !Array.isArray(vals) || !vals.length || vals.some(v => typeof v !== 'string' || !v.trim())) throw Error('回答格式无效');
+        clean[qid] = vals.slice(0, 16);
+      }
+      if (!Object.keys(clean).length) throw Error('缺少回答');
+      p = { id, answers: { answers: clean } };
+    }
+    return call('question.resolve', p, 30000);
+  }
+
   // ---- 事件：把新版 chat 增量（deltaText/replace/message）合成为完整文本，保持旧前端的数据形状 ----
   const runText = new Map(), normalized = new WeakMap();
   function normalize(f) {
@@ -323,6 +354,14 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
       return null;
     }
     if (f.event === 'exec.approval.requested' || f.event === 'exec.approval.resolved') return { event: f.event, payload: p };
+    if (f.event === 'plugin.approval.requested' || f.event === 'plugin.approval.resolved' || f.event === 'plugin.approval.removed') {
+      if (!p || !p.id) return null;
+      return { event: f.event, payload: p };
+    }
+    if (f.event === 'question.requested' || f.event === 'question.resolved') {
+      if (!p || !p.id || !Array.isArray(p.questions)) return null;
+      return { event: f.event, payload: p };
+    }
     return null;
   }
   // Phase 3: native operations only. Never dispatch a model turn from these routes.
@@ -370,7 +409,7 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
     let announced=null;
     const g = await gw(); await g.connect();
     return g.on(f => {
-      if (f.event.startsWith('exec.')) { if (!key) { const n=normalize(f); if(n) write(n); } return; }
+      if (f.event.startsWith('exec.') || f.event.startsWith('plugin.approval.')) { if (!key) { const n=normalize(f); if(n) write(n); } return; }
       if(key&&['progressCard.changed','sessions.processes.changed','session.operation','sessions.changed'].includes(f.event)&&
          (f.payload?.sessionKey===key||f.payload?.key===key)){
         write({event:'workbench.changed',payload:{sessionKey:key}});return;
@@ -395,5 +434,5 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
     });
   }
 
-  return { withdraw, workbench, workAction, available, versions, status, listSessions, transcript, history, prepare, tune, models, setModel, send, abort, subscribe, call, onOutput };
+  return { withdraw, workbench, workAction, available, versions, status, listSessions, transcript, history, prepare, tune, models, setModel, send, abort, listQuestions, getQuestion, resolveQuestion, subscribe, call, onOutput };
 };
