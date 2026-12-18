@@ -3308,19 +3308,23 @@ function teamMentionHtml(text){
   if(names.length){const pat=names.map(n=>n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');out=out.replace(new RegExp('@(?:'+pat+')(?![A-Za-z0-9_])','gi'),m=>'<span class="mention-chip">'+m+'</span>');}
   return out.replace(/\n/g,'<br>');
 }
-function renderTeamChat(){
+function renderTeamChat(forceBottom){
   const log=$('#teamMainLog');if(!log)return;const rounds=(teamChat&&teamChat.rounds)||[];
-  if(!rounds.length){log.innerHTML='<div class="hint" style="padding:24px;text-align:center">还没有群聊消息。发送一条消息给团队吧。</div>';return;}
+  const prevTop=log.scrollTop,first=log.dataset.rendered!=='1';
+  const stick=!!forceBottom||first||(log.scrollHeight-log.scrollTop-log.clientHeight<60);
+  if(!rounds.length){const html='<div class="hint" style="padding:24px;text-align:center">还没有群聊消息。发送一条消息给团队吧。</div>';if(log._html!==html){log.innerHTML=html;log._html=html;}log.dataset.rendered='1';return;}
   const sts={running:['运行中','run'],done:['已回复','ok'],error:['失败','err'],cancelled:['已取消','off']};
-  log.innerHTML=rounds.slice(-30).map(r=>{
+  const html=rounds.slice(-30).map(r=>{
     const us='<div class="tuser">'+(r.redacted?'<div class="hint" style="color:var(--bad)">敏感信息已脱敏</div>':'')+'<b>我</b> '+teamMentionHtml(r.user||'')+'</div>';
     const ts=(r.targets||[]).map(t=>{const s=sts[t.status]||[t.status||'','off'];const body=t.status==='running'?'<span class="typing"><i></i><i></i><i></i></span>':(t.error?'<div style="white-space:pre-wrap;color:var(--bad)">'+esc(t.error)+'</div>':'<div class="tx" style="margin-top:6px">'+md(t.text||'')+'</div>');return '<div class="tmsg"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>'+esc(t.emoji||'👤')+' '+esc(t.memberName||t.memberId)+'</b><span class="pill '+s[1]+'">'+s[0]+'</span>'+(t.skill?'<span class="pill off">GenTeam Skill</span>':'')+'<span class="hint">'+esc(new Date(t.at||r.at).toLocaleTimeString())+'</span></div>'+body+'</div>';}).join('');
     return '<div style="margin-bottom:10px">'+us+ts+'</div>';
   }).join('');
-  log.scrollTop=log.scrollHeight;
+  if(log._html!==html){log.innerHTML=html;log._html=html;}
+  log.dataset.rendered='1';
+  if(stick)log.scrollTop=log.scrollHeight;else log.scrollTop=prevTop;
 }
 const TEAM_CHAT_HINT='每个成员使用独立持久会话；@所有智能体 会并行发送给所有启用成员。群聊记录保存在 Claw Studio 数据目录。';
-async function loadTeamChat(){try{teamChat=await api('/api/genteam/chat');renderTeamChat();const h=$('#teamMainHint');if(h)h.textContent=TEAM_CHAT_HINT;}catch(e){const h=$('#teamMainHint');const msg=/abort|timeout|fetch|network|超时|中断/i.test(e.message||'')?'连接暂时中断，正在自动重试…':'读取失败：'+e.message;if(teamChat&&teamChat.rounds&&teamChat.rounds.length){if(h)h.textContent=msg;renderTeamChat();}else{const l=$('#teamMainLog');if(l)l.innerHTML='<div class="hint">'+esc(msg)+'</div>';}}}
+async function loadTeamChat(forceBottom){try{teamChat=await api('/api/genteam/chat');renderTeamChat(forceBottom);const h=$('#teamMainHint');if(h)h.textContent=TEAM_CHAT_HINT;}catch(e){const h=$('#teamMainHint');const msg=/abort|timeout|fetch|network|超时|中断/i.test(e.message||'')?'连接暂时中断，正在自动重试…':'读取失败：'+e.message;if(teamChat&&teamChat.rounds&&teamChat.rounds.length){if(h)h.textContent=msg;renderTeamChat(forceBottom);}else{const l=$('#teamMainLog');if(l)l.innerHTML='<div class="hint">'+esc(msg)+'</div>';}}}
 let teamMention={open:false,items:[],idx:0,node:null,start:0,end:0};
 function teamInputText(){const inp=$('#teamMainInput');return inp?String(inp.innerText||inp.textContent||'').replace(/\u00a0/g,' ').trim():'';}
 function mentionRender(){const pop=$('#teamMentionPop');if(!pop)return;if(!teamMention.open){pop.hidden=true;return;}pop.innerHTML=teamMention.items.map((it,i)=>'<div class="mention-item '+(i===teamMention.idx?'on':'')+'" data-mi="'+i+'"><span class="mi-name">'+esc(it.label)+'</span><span class="mi-role">'+esc(it.role)+'</span></div>').join('');pop.hidden=false;}
@@ -3370,9 +3374,9 @@ $('#teamMainInput').addEventListener('keydown',e=>{
 },true);
 $('#teamMentionPop').addEventListener('mousedown',e=>{const it=e.target.closest('[data-mi]');if(it){e.preventDefault();mentionApply(+it.dataset.mi);}});
 $('#teamMainInput').addEventListener('blur',()=>setTimeout(()=>{teamMention.open=false;mentionRender();},160));
-async function sendTeamChat(){const inp=$('#teamMainInput');const msg=teamInputText();if(!msg)return;const btn=$('#teamMainSend');btn.disabled=true;teamMention.open=false;mentionRender();try{await api('/api/genteam/chat',{message:msg});inp.innerHTML='';await loadTeamChat();}catch(e){toast('发送失败：'+e.message);}finally{btn.disabled=false;inp.focus();}}
+async function sendTeamChat(){const inp=$('#teamMainInput');const msg=teamInputText();if(!msg)return;const btn=$('#teamMainSend');btn.disabled=true;teamMention.open=false;mentionRender();try{await api('/api/genteam/chat',{message:msg});inp.innerHTML='';await loadTeamChat(true);}catch(e){toast('发送失败：'+e.message);}finally{btn.disabled=false;inp.focus();}}
 function stopTeamChatPoll(){clearInterval(teamChatTimer);teamChatTimer=0;}
-function openTeamChat(){try{closePops();}catch{}const m=$('#main');teamChatWasHome=m.classList.contains('home');m.classList.remove('home');m.classList.add('team-view');$('#teamMain').hidden=false;const sb=$('#teamChatSide');if(sb)sb.classList.add('on');loadTeamChat();if(!teamChatTimer)teamChatTimer=setInterval(()=>{if(!$('#teamMain').hidden)loadTeamChat();},1500);}
+function openTeamChat(){try{closePops();}catch{}const m=$('#main');teamChatWasHome=m.classList.contains('home');m.classList.remove('home');m.classList.add('team-view');$('#teamMain').hidden=false;const sb=$('#teamChatSide');if(sb)sb.classList.add('on');const lg=$('#teamMainLog');if(lg){delete lg.dataset.rendered;lg._html='';}loadTeamChat(true);if(!teamChatTimer)teamChatTimer=setInterval(()=>{if(!$('#teamMain').hidden)loadTeamChat();},1500);}
 function closeTeamChat(){const m=$('#main');m.classList.remove('team-view');const tm=$('#teamMain');if(tm)tm.hidden=true;stopTeamChatPoll();const sb=$('#teamChatSide');if(sb)sb.classList.remove('on');if(teamChatWasHome&&!m.classList.contains('team-view'))m.classList.add('home');teamChatWasHome=false;}
 function openTeamModal(){teamNew=false;$('#teamm').style.display='flex';loadTeamPanel(true);}
 $('#teamtool').onclick=openTeamModal;
