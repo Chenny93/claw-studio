@@ -1018,7 +1018,7 @@ async function load(){const rows=await api('/api/sessions');if(!Array.isArray(ro
     const n=all.reduce((total,s)=>total+(s.backgroundCount||0),0);
     $('#bgtoolN').style.display=n?'':'none';$('#bgtoolN').textContent=n;
   }
-  render();if(typeof renderCtx==='function')renderCtx();}
+  render();if(selKey)refreshHdr();if(typeof renderCtx==='function')renderCtx();}
 function groupOf(s){
   if(s.pinned)return '📌 置顶';
   const days=Math.floor((new Date(new Date().toDateString())-new Date(new Date(s.updatedAt).toDateString()))/864e5);
@@ -1062,10 +1062,14 @@ function render(){
 }
 async function setMeta(key,patch){await api('/api/meta',Object.assign({key},patch));await load();if(key===selKey)showHdr();}
 async function sessionBulk(action,keys){const r=await api('/api/sessions/bulk',{action,keys});const bad=(r.results||[]).filter(x=>!x.ok);if(bad.length)throw new Error(bad[0].error+(bad.length>1?'（共 '+bad.length+' 个失败）':''));return r;}
-function showHdr(){
-  const s=all.find(x=>x.key===selKey);if(!s)return;
+function hdrDetails(s){
   $('#hdr h2').textContent=title(s).slice(0,120);
   $('#hdr .k').textContent=(s.createdAt?'创建于 '+fmtS(s.createdAt)+' · ':'')+'更新于 '+fmtS(s.updatedAt)+(s.tokens?' · '+Math.round(s.tokens/1000)+'k tokens':'');
+}
+function refreshHdr(){const s=all.find(x=>x.key===selKey);if(s)hdrDetails(s);}
+function showHdr(){
+  const s=all.find(x=>x.key===selKey);if(!s)return;
+  hdrDetails(s);
   setModelSel(s.provider&&s.model?s.provider+'/'+s.model:defModel);
 }
 $('#list').onclick=e=>{
@@ -2136,7 +2140,7 @@ function subscribe(key){
       if(p.state==='final'&&liveEl)replyVideos(liveEl,liveEl._raw,p.message?.files);
       if(p.state==='final')try{rcTurns();}catch{}
       if(BACKEND==='new'){const v=historyView;if(v){v.finished=p.runId;v.transient=true;}setTimeout(()=>syncHistory(v,false,true),250);if(!rawView)setTimeout(()=>{if(currentView(v)&&v.savedRun!==p.runId)syncHistory(v,false,true);},1500);}
-      liveEl=null;setBusy(null);load().then(showHdr);loadCacheInfo(selKey);nearBottom(true);if(queue.length)setTimeout(dequeue,800);
+      liveEl=null;setBusy(null);load().then(showHdr);setTimeout(()=>{if(!document.hidden)load().catch(()=>{});},1800);loadCacheInfo(selKey);nearBottom(true);if(queue.length)setTimeout(dequeue,800);
     }
   };
 }
