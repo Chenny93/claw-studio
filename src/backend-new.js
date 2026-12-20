@@ -144,8 +144,10 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
     const latest=after.inputReceipts?.find(x=>x.runId===runId);
     return {cancelled:!!latest?.cancelled,reason:latest?.state==='consumed'?'not-queued':'unconfirmed'};
   }
-  async function history(key, cursor, ids = [], finalOnly = false, activity = false) {
+  async function history(key, cursor, ids = [], finalOnly = false, activity = false, opts = {}) {
     const p = { sessionKey:key, limit:160 };
+    if (opts && opts.limit) p.limit = Math.min(500, Math.max(1, Number(opts.limit) || 160));
+    if (opts && opts.maxChars) p.maxChars = Math.min(500000, Math.max(8000, Number(opts.maxChars) || 8000));
     if (cursor) p.cursor = cursor;
     if (ids.length) p.inputRunIds = ids.slice(-32);
     const r = await call('chat.history', p, 18000);

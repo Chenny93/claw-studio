@@ -130,9 +130,11 @@ class DshRuntime extends EventEmitter {
   // persisted=true：这个会话在磁盘上已存在，需要先 session/resume，不能让运行时新建同名会话
   async ensureSession(sessionId, { persisted, cwd } = {}) {
     await this.start();
-    if (this.opened.has(sessionId)) return;
-    if (persisted) await this.transport.request('session/resume', { sessionId });
-    this.opened.add(sessionId);
+    if (!this.opened.has(sessionId)) {
+      if (persisted) await this.transport.request('session/resume', { sessionId });
+      this.opened.add(sessionId);
+    }
+    // 即使会话已经打开，也同步一次工作目录；共享/复用运行时进程后旧 cwd 不能沿用。
     if (cwd) { try { await this.transport.request('session/working-directory/set', { sessionId, path: cwd }); } catch (e) { this.emit('warn', 'set cwd failed: ' + e.message); } }
   }
   async prompt(sessionId, contentBlocks, { persisted, cwd, timeZone } = {}) {

@@ -1,0 +1,8 @@
+# Claw Studio 内置的 DeepSeek Harness patch 层（按文件名字典序在模型目录之后、用户 patch 之前应用）。
+# 目前保持显式空数组：不改变 DSH 默认组合；需要固定行为时在这里追加带 id 的覆盖条目。
+# 示例（仅注释，不生效）：
+# - id: system-prompt
+#   config:
+#     personaPrefix: >-
+#       You are Claw Studio's assistant.
+[]

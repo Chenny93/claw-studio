@@ -6,6 +6,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { DshRuntime } = require('./dsh-rpc');
 const { DshStore, toTranscript, textOf } = require('./dsh-store');
+const scheduleStore = require('./schedule-store');
 const perf = require('./perf');
 const memHealth = require('./memhealth');
 
@@ -73,45 +74,119 @@ function createApp(opts) {
     return { models: list, default: def };
   };
 
-  // ---------- 运行时池：sessionId -> { rt, model, timer } ----------
-  const pool = new Map(), listeners = new Set(), runs = new Map();   // runs: sessionId -> { runId, startedAt, text, tool }
+  // ---------- 运行时池 ----------
+  // 每个运行时进程同一时刻只服务一个活跃回合（保持 /api/abort 能安全地只杀当前会话），
+  // 回合结束后的空闲进程留在暖池里，供同一模型的下一个会话/下一轮复用，避免每次冷启动。
+  const pool = new Map(), runtimes = new Set(), listeners = new Set(), runs = new Map();
   const approvals = new Map();   // id -> { payload, resolve, timer }
   const emit = o => { for (const l of listeners) { try { l(o); } catch {} } };
   const logRuntime = s => { try { fs.appendFileSync(RUNTIME_LOG, s); } catch {} };
 
-  function touch(entry, sid) {
-    clearTimeout(entry.timer);
-    if (!IDLE_MS) return;
-    entry.timer = setTimeout(() => { if (!entry.rt.isRunning(sid)) { pool.delete(sid); entry.rt.stop().catch(() => {}); } else touch(entry, sid); }, IDLE_MS);
-    if (entry.timer.unref) entry.timer.unref();
+  function runtimeAlive(rt) { return !!rt && !['exited', 'error'].includes(rt.state); }
+  function stopShared(sh) {
+    if (!sh) return Promise.resolve();
+    clearTimeout(sh.timer); sh.timer = null; runtimes.delete(sh);
+    for (const [sid, e] of pool) if (e.shared === sh) pool.delete(sid);
+    return sh.rt.stop().catch(() => {});
   }
-  function onNotification(sid, method, p) {
-    if (method === 'session.event' && p && p.event) {
-      const e = p.event, d = e.data || {}, run = runs.get(p.sessionId);
-      const sk = p.sessionId;
-      if (e.type === 'tool/call') { if (run) run.tool = d.name; emit({ event: 'agent', payload: { runId: run && run.runId, sessionKey: sk, stream: 'tool', data: { name: d.name } } }); }
+  function detachSession(sid, sh) {
+    const e = pool.get(sid);
+    if (e && e.shared === sh) pool.delete(sid);
+    if (sh) {
+      sh.sessions.delete(sid);
+      if (sh.busy === sid) sh.busy = null;
+      if (!sh.busy) scheduleSharedIdle(sh);
+    }
+  }
+  function attachSession(sid, sh, want) {
+    pool.set(sid, { rt: sh.rt, model: want, shared: sh, timer: null });
+    sh.sessions.add(sid); clearTimeout(sh.timer); sh.timer = null;
+    return pool.get(sid);
+  }
+  function scheduleSharedIdle(sh) {
+    clearTimeout(sh.timer);
+    if (!IDLE_MS || !runtimes.has(sh)) return;
+    sh.timer = setTimeout(() => {
+      if (!runtimes.has(sh)) return;
+      if (sh.busy) return scheduleSharedIdle(sh);
+      if ([...sh.sessions].some(s => runs.has(s))) return scheduleSharedIdle(sh);
+      stopShared(sh);
+    }, IDLE_MS);
+    if (sh.timer.unref) sh.timer.unref();
+  }
+
+  // 从持久会话日志折叠当前轮次的最终文本，防止实时通知漏掉/重复时 final 为空或过期。
+  function turnResultFromLog(sid) {
+    const ev = store.events(sid); if (!ev || !ev.length) return null;
+    let idx = -1;
+    for (let i = ev.length - 1; i >= 0; i--) {
+      const e = ev[i], d = e.data || {};
+      if (e.type === 'user/message' && d.role === 'user' && (!d.source || d.source.kind === 'user')) { idx = i; break; }
+    }
+    if (idx < 0) return null;
+    let text = '', error = '', aborted = false, ended = false;
+    for (let i = idx + 1; i < ev.length; i++) {
+      const e = ev[i], d = e.data || {};
+      if (e.type === 'assistant/message') {
+        const t = textOf((d.message || {}).content);
+        if (t.trim()) text = text ? text + '\n\n' + t : t;
+      } else if (e.type === 'turn/end') {
+        ended = true;
+        const reason = d.reason || {};
+        if (reason.kind === 'error') { const f = reason.error || {}; error = f.message || f.code || '模型调用失败'; }
+        else if (reason.kind === 'aborted') aborted = true;
+      }
+    }
+    return { text, error, aborted, ended };
+  }
+  function finalizeRun(sid, run, extra = {}) {
+    if (!run || run.finalized) return;
+    run.finalized = true; runs.delete(sid);
+    const fromLog = turnResultFromLog(sid);
+    let text = extra.text != null ? extra.text : (fromLog && fromLog.text) || run.text || '';
+    let error = run.error || (fromLog && fromLog.error) || '';
+    if (extra.finishReason && extra.finishReason !== 'completed' && extra.finishReason !== 'stop' && extra.finishReason !== 'end_turn') {
+      if (extra.finishReason === 'aborted') run.aborted = true; else if (!error) error = '本轮未正常完成：' + extra.finishReason;
+    }
+    if (fromLog && fromLog.aborted) run.aborted = true;
+    const state = run.aborted ? 'aborted' : error ? 'error' : 'final';
+    emit({ event: 'chat', payload: { runId: run.runId, sessionKey: sid, state, errorMessage: error || undefined, message: { role: 'assistant', content: [{ type: 'text', text: text || run.text || '' }] } } });
+  }
+
+  function onNotification(method, p) {
+    if (method === 'subagent.started' || method === 'subagent.finished') return void emit({ event: method, payload: p });
+    const sid = p && p.sessionId; if (!sid) return;
+    if (method === 'session.event' && p.event) {
+      const e = p.event, d = e.data || {}, run = runs.get(sid);
+      if (e.type === 'tool/call') { if (run) run.tool = d.name; emit({ event: 'agent', payload: { runId: run && run.runId, sessionKey: sid, stream: 'tool', data: { name: d.name } } }); }
       else if (e.type === 'assistant/message') {
         const t = textOf((d.message || {}).content);
-        if (run && t.trim()) { run.text = run.text ? run.text + '\n\n' + t : t; emit({ event: 'chat', payload: { runId: run.runId, sessionKey: sk, state: 'delta', message: { role: 'assistant', content: [{ type: 'text', text: run.text }] } } }); }
+        if (run && !run.finalized && t.trim()) { run.text = run.text ? run.text + '\n\n' + t : t; emit({ event: 'chat', payload: { runId: run.runId, sessionKey: sid, state: 'delta', message: { role: 'assistant', content: [{ type: 'text', text: run.text }] } } }); }
       } else if (e.type === 'turn/end' && run && d.reason && d.reason.kind === 'error') {
         const f = d.reason.error || {}; run.error = f.message || f.code || '模型调用失败';
       } else if (e.type === 'turn/end' && run && d.reason && d.reason.kind === 'aborted') run.aborted = true;
-      emit({ event: 'dsh', payload: { sessionKey: sk, type: e.type, seq: e.seq } });
-    } else if (method === 'session.status' && p) {
-      const run = runs.get(p.sessionId);
-      if (p.status === 'running' && !run) runs.set(p.sessionId, { runId: 'dsh-' + Date.now(), startedAt: Date.now(), text: '' });
+      emit({ event: 'dsh', payload: { sessionKey: sid, type: e.type, seq: e.seq } });
+    } else if (method === 'session.status') {
+      let run = runs.get(sid);
+      if (p.status === 'running' && !run) { run = { runId: 'dsh-' + Date.now(), startedAt: Date.now(), text: '' }; runs.set(sid, run); }
+      if (p.status === 'running') { const e = pool.get(sid); if (e && !e.shared.busy) e.shared.busy = sid; }
       if (p.status === 'idle' && run) {
-        runs.delete(p.sessionId);
-        const state = run.aborted ? 'aborted' : run.error ? 'error' : 'final';
-        emit({ event: 'chat', payload: { runId: run.runId, sessionKey: p.sessionId, state, errorMessage: run.error, message: { role: 'assistant', content: [{ type: 'text', text: run.text || '' }] } } });
+        finalizeRun(sid, run);
+        const e = pool.get(sid); if (e) detachSession(sid, e.shared);
       }
-      const e = pool.get(sid); if (e) touch(e, sid);
-    } else if (method === 'subagent.started' || method === 'subagent.finished') emit({ event: method, payload: p });
+    } else if (method === 'session.query.completed') {
+      const run = runs.get(sid);
+      if (run) {
+        finalizeRun(sid, run, { text: p.finalResponse != null && p.finalResponse !== '' ? p.finalResponse : undefined, finishReason: p.finishReason });
+        const e = pool.get(sid); if (e) detachSession(sid, e.shared);
+      }
+    }
   }
-  function onApproval(sid, params) {
+  function onApproval(params) {
     return new Promise(resolve => {
+      const sid = (params && params.sessionId) || '';
       const id = 'ap-' + crypto.randomBytes(6).toString('hex'), now = Date.now();
-      const payload = { id, createdAtMs: now, expiresAtMs: now + APPROVAL_MS, request: { command: params.reason || params.toolName, toolName: params.toolName, callId: params.callId, sessionKey: params.sessionId || sid, host: 'dsh' } };
+      const payload = { id, createdAtMs: now, expiresAtMs: now + APPROVAL_MS, request: { command: params.reason || params.toolName, toolName: params.toolName, callId: params.callId, sessionKey: sid, host: 'dsh' } };
       const timer = setTimeout(() => finish('rejected'), APPROVAL_MS); if (timer.unref) timer.unref();
       function finish(outcome) { if (!approvals.has(id)) return; clearTimeout(timer); approvals.delete(id); emit({ event: 'exec.approval.resolved', payload: { id, outcome } }); resolve({ outcome }); }
       approvals.set(id, { payload, finish });
@@ -121,16 +196,38 @@ function createApp(opts) {
   function runtimeFor(sid, modelId) {
     const want = modelId || (loadMeta()[sid] || {}).model || models().default;
     let e = pool.get(sid);
-    if (e && e.model === want) { touch(e, sid); return e; }
-    if (e) { pool.delete(sid); clearTimeout(e.timer); e.rt.stop().catch(() => {}); }
+    if (e && e.model === want && runtimeAlive(e.rt) && (!e.shared.busy || e.shared.busy === sid)) return e;
+    if (e) detachSession(sid, e.shared);
+    // 复用空闲的暖运行时（同模型、当前没有活跃回合）
+    for (const sh of runtimes) {
+      if (!runtimeAlive(sh.rt)) { stopShared(sh); continue; }
+      if (sh.model === want && !sh.busy) return attachSession(sid, sh, want);
+    }
     const r = splitModel(want); if (!r) throw Object.assign(new Error('模型 ID 必须是 provider/model：' + want), { status: 400 });
     const ls = C.launchSpec(C);
     const rt = makeRuntime({ command: ls.command, args: ls.args, env: ls.env, shell: !!ls.shell, cwd: ls.cwd || C.DSH_HOME, provider: r.provider, model: r.model, workspace: C.WORKSPACE,
       onStderr: s => logRuntime(s) });
-    rt.on('notification', (m, p) => onNotification(sid, m, p));
-    rt.approvalHandler = p => onApproval(sid, p);
-    e = { rt, model: want, timer: null }; pool.set(sid, e); touch(e, sid);
-    return e;
+    rt.on('notification', (m, p) => onNotification(m, p));
+    rt.approvalHandler = p => onApproval(p);
+    const sh = { rt, model: want, busy: null, sessions: new Set(), timer: null };
+    runtimes.add(sh);
+    return attachSession(sid, sh, want);
+  }
+
+  async function abortSession(key) {
+    const e = pool.get(key), run = runs.get(key);
+    if (e) {
+      const sh = e.shared;
+      pool.delete(key); sh.sessions.delete(key);
+      if (sh.busy === key) { sh.busy = null; await stopShared(sh); }
+      else if (!sh.busy) scheduleSharedIdle(sh);
+    }
+    if (run) {
+      run.finalized = true; runs.delete(key);
+      // DSH SDK 协议没有取消方法：停止承载当前回合的运行时进程即可中断；已提交事件保留在日志里
+      emit({ event: 'chat', payload: { runId: run.runId, sessionKey: key, state: 'aborted', message: { role: 'assistant', content: [{ type: 'text', text: run.text || '' }] } } });
+    }
+    return !!e;
   }
 
   // ---------- 会话 ----------
@@ -189,7 +286,7 @@ function createApp(opts) {
   }
   const allEvents = () => store.list().map(s => store.events(s.id) || []);
   let selftestFn = null;
-  const getSelftest = () => selftestFn || (selftestFn = require('./selftest')({ C, store, runtimeFor, pool, listSessions }));
+  const getSelftest = () => selftestFn || (selftestFn = require('./selftest')({ C, store, runtimeFor, pool, runtimes, listSessions }));
 
   const routes = {
     'GET /api/ping': (u, res) => send(res, 200, { ok: true, build: frontHash(), pid: process.pid, node: process.version, up: process.uptime(), backend: 'dsh' }),
@@ -229,7 +326,7 @@ function createApp(opts) {
       send(res, 200, { ok: true });
     },
     'GET /api/info': (u, res) => {
-      const states = [...pool.values()].map(e => ({ model: e.model, state: e.rt.state, server: e.rt.serverInfo }));
+      const states = [...runtimes].map(sh => ({ model: sh.model, state: sh.rt.state, server: sh.rt.serverInfo }));
       const srv = states.find(s => s.server);
       send(res, 200, { backend: 'dsh', dsh: srv ? srv.server.version : null, serverName: srv ? srv.server.name : null, home: C.DSH_HOME, workspace: C.WORKSPACE,
         defaultModel: models().default, runtimes: states.length, running: runs.size, launch: C.DSH_BIN ? 'node ' + C.DSH_BIN : C.DSH_SOURCE ? 'tsx ' + path.join(C.DSH_SOURCE, 'apps', 'cli', 'src', 'bin.ts') : 'npx @deepseek-ai/dsh' });
@@ -285,21 +382,22 @@ function createApp(opts) {
       const e = runtimeFor(key, model);
       const runId = 'run-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex');
       const prev = runs.get(key);
-      runs.set(key, prev ? Object.assign(prev, { runId }) : { runId, startedAt: Date.now(), text: '' });
+      runs.set(key, prev ? Object.assign(prev, { runId, finalized: false }) : { runId, startedAt: Date.now(), text: '' });
+      if (!e.shared.busy) e.shared.busy = key;
       try {
         const r = await e.rt.prompt(key, blocks, { persisted, cwd: ws && fs.existsSync(ws) ? ws : undefined, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-        if (r && r.kind === 'command') { runs.delete(key); }
+        // 命令执行（如 /plan、/goal）的完成以 session.query.completed 通知为准，不在这里提前丢弃 run
         send(res, 200, { ok: true, key, runId, saved, receipt: r });
-      } catch (err) { if (!prev) runs.delete(key); throw err; }
+      } catch (err) {
+        if (e.shared.busy === key) e.shared.busy = null;
+        if (!prev) runs.delete(key);
+        throw err;
+      }
     },
     'POST /api/abort': async (u, res, req) => {
       const { key } = await readJson(req);
-      const e = pool.get(key), run = runs.get(key);
-      if (!e) return send(res, 200, { ok: true, idle: true });
-      // DSH SDK 协议没有取消方法：停止这个会话的运行时进程即可中断当前轮次（已提交的事件保留）
-      pool.delete(key); clearTimeout(e.timer); await e.rt.stop();
-      if (run) { runs.delete(key); emit({ event: 'chat', payload: { runId: run.runId, sessionKey: key, state: 'aborted', message: { role: 'assistant', content: [{ type: 'text', text: run.text || '' }] } } }); }
-      send(res, 200, { ok: true });
+      const stopped = await abortSession(key);
+      send(res, 200, { ok: true, idle: !stopped && !runs.has(key) });
     },
     'GET /api/workspace': (u, res) => {
       const sk = u.searchParams.get('key'); const meta = loadMeta();
@@ -371,9 +469,9 @@ function createApp(opts) {
     'POST /api/subagents/abort': async (u, res, req) => {
       const { key } = await readJson(req); const s = store.get(key);
       if (!s || s.header.origin !== 'subagent') return send(res, 400, { error: '只能停止子任务' });
-      const pk = s.header.parentSession, e = pk && pool.get(pk);
-      if (e) { pool.delete(pk); clearTimeout(e.timer); await e.rt.stop(); }   // 子任务在父会话的运行时进程里
-      send(res, 200, { ok: true, stoppedParent: !!e });
+      const pk = s.header.parentSession;
+      const stopped = pk ? await abortSession(pk) : false;   // 子任务在父会话的运行时进程里
+      send(res, 200, { ok: true, stoppedParent: stopped });
     },
     'GET /api/memory/health': (u, res) => send(res, 200, memHealth(W(), null)),
     'GET /api/memory/list': (u, res) => send(res, 200, { workspace: W(), files: memFiles() }),
@@ -401,9 +499,10 @@ function createApp(opts) {
       send(res, 200, { src, file: f, cursor: null, lines: tailFile(f, 500) });
     },
     // DSH 的定时任务由 Host 的 schedule 插件管理，SDK 协议不暴露；这里如实返回"不支持"
-    'GET /api/cron': (u, res) => send(res, 200, { jobs: [], unsupported: true, hint: 'DeepSeek Harness 的定时任务请在 dsh web 的「自动化任务」页面或让 Agent 用 schedule 工具管理' }),
-    'GET /api/cron/runs': (u, res) => send(res, 200, []),
-    'POST /api/cron': (u, res) => send(res, 501, { error: 'DeepSeek Harness SDK 不支持从外部管理定时任务' }),
+    'GET /api/cron': (u, res) => send(res, 200, scheduleStore.cronJobs(C.DSH_HOME)),
+    'GET /api/cron/runs': (u, res) => send(res, 200, scheduleStore.cronRuns(C.DSH_HOME, u.searchParams.get('id') || '')),
+    'GET /api/cron/history': (u, res) => send(res, 200, { messages: [] }),
+    'POST /api/cron': (u, res) => send(res, 501, { error: 'DeepSeek Harness 的定时任务请在 dsh web 的「自动化任务」页面或让 Agent 用 schedule_* 工具管理（Claw Studio 侧为只读展示）' }),
     'GET /api/bg': (u, res) => send(res, 200, { runs: [...runs.entries()].map(([key, r]) => ({ key, startedAt: r.startedAt, tool: r.tool || '' })), procs: [] }),
     'POST /api/bg/kill': (u, res) => send(res, 501, { error: 'DeepSeek Harness 的后台命令由运行时管理' }),
     'GET /api/selftest': async (u, res) => {
@@ -427,12 +526,12 @@ function createApp(opts) {
   });
   server.shutdown = async () => {
     for (const a of approvals.values()) a.finish('cancelled');
-    await Promise.all([...pool.values()].map(e => { clearTimeout(e.timer); return e.rt.stop().catch(() => {}); }));
-    pool.clear();
+    await Promise.all([...runtimes].map(sh => stopShared(sh)));
+    runtimes.clear(); pool.clear();
     await new Promise(r => { server.close(() => r()); if (server.closeAllConnections) server.closeAllConnections(); });
   };
   server.routes = routes;
-  server.internals = { pool, runs, approvals, listSessions, store };
+  server.internals = { pool, runtimes, runs, approvals, runtimeFor, abortSession, finalizeRun, listSessions, store, subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); } };
   return server;
 }
 

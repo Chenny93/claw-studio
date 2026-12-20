@@ -41,15 +41,7 @@ module.exports = function createDshBackend({ runtimeDir = platform.runtimeDir() 
     return null;
   }
 
-  function ensureDshBin() {
-    if (process.env.DSH_BIN && fs.existsSync(process.env.DSH_BIN)) return process.env.DSH_BIN;
-    const cand = path.join(runtimeDir, 'dsh-pkg', 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js');
-    if (fs.existsSync(cand)) { process.env.DSH_BIN = cand; return cand; }
-    return process.env.DSH_BIN || null;
-  }
-
   function dshEnv() {
-    ensureDshBin();
     const hasRt = fs.existsSync(runtimeDir);
     const home = process.env.DSH_HOME || (hasRt ? path.join(runtimeDir, 'dsh-home') : path.join(os.homedir(), '.dsh'));
     const dataDir = process.env.CS_DSH_DATA_DIR || (hasRt ? path.join(runtimeDir, 'state', 'claw-studio-dsh') : path.join(platform.defaultDataDir(), 'dsh'));
@@ -65,7 +57,6 @@ module.exports = function createDshBackend({ runtimeDir = platform.runtimeDir() 
   }
 
   function available() {
-    ensureDshBin();
     if (process.env.DSH_BIN && fs.existsSync(process.env.DSH_BIN)) return true;
     if (findDshSource()) return true;
     const hasRt = fs.existsSync(path.join(runtimeDir, 'dsh-home'));
@@ -95,7 +86,7 @@ module.exports = function createDshBackend({ runtimeDir = platform.runtimeDir() 
       version: pkgVer,
       home: e.DSH_HOME,
       source: src,
-      runtimes: app ? app.internals.pool.size : 0,
+      runtimes: app ? (app.internals.runtimes ? app.internals.runtimes.size : app.internals.pool.size) : 0,
     };
   }
 

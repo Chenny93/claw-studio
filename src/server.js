@@ -595,6 +595,22 @@ function frontHash() {
   if (key !== frontBuild.key) { const h = require('crypto').createHash('sha256'); for (const f of FRONT_FILES) { try { h.update(fs.readFileSync(path.join(__dirname, f))); } catch {} } frontBuild = { key, hash: h.digest('hex').slice(0, 12) }; }
   return frontBuild.hash;
 }
+const WECHAT_EXPORT_DIR = '/opt/claw-runtime/workspace/exports/WeChat_Articles_Export_2026-12-19';
+function serveWechatExport(u, res) {
+  const root = path.resolve(WECHAT_EXPORT_DIR);
+  let rel = '';
+  try { rel = decodeURIComponent(u.pathname.replace(/^\/wechat-export\/?/, '')); } catch { return send(res, 400, { error: 'bad path' }); }
+  if (!rel) rel = 'web/index.html';
+  if (rel === 'web' || rel === 'web/') rel = 'web/index.html';
+  const abs = path.resolve(root, rel);
+  if (abs !== root && !abs.startsWith(root + path.sep)) return send(res, 403, { error: 'forbidden' });
+  let st; try { st = fs.statSync(abs); } catch { return send(res, 404, { error: 'not found' }); }
+  if (!st.isFile()) return send(res, 404, { error: 'not found' });
+  const ext = abs.split('.').pop().toLowerCase();
+  const types = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'application/javascript; charset=utf-8', json: 'application/json; charset=utf-8', jsonl: 'application/x-ndjson; charset=utf-8', md: 'text/plain; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
+  res.writeHead(200, { 'Content-Type': types[ext] || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': (ext === 'html' || ext === 'jsonl') ? 'no-store' : 'private, max-age=3600' });
+  fs.createReadStream(abs).pipe(res);
+}
 const routes = {
   'POST /api/translate': async (u, res, req) => {
     const { text, to } = JSON.parse(await readBody(req) || '{}');
@@ -999,6 +1015,14 @@ const newRoutes = {
   'GET /api/genteam/team': async(u,res)=>send(res,200,team.teamState(C.DATA_DIR)),
   'POST /api/genteam/team': async(u,res,req)=>{const b=JSON.parse(await readBody(req));send(res,200,b.action==='add'?team.addMember(C.DATA_DIR,b):b.action==='delete'?team.deleteMember(C.DATA_DIR,b.id):team.saveMember(C.DATA_DIR,b));},
   'GET /api/genteam/chat': async(u,res)=>send(res,200,await teamChat.getState()),
+  'GET /api/genteam/artifact': (u,res)=>{
+    const root=path.resolve(process.env.GENTEAM_OUTPUT_DIR||path.join(process.env.OPENCLAW_WORKSPACE||'/opt/claw-runtime/workspace','genteam_outputs'));
+    const abs=path.resolve(String(u.searchParams.get('path')||''));
+    if(!abs.startsWith(root+path.sep)) return send(res,403,{error:'forbidden'});
+    if(!fs.existsSync(abs)||!fs.statSync(abs).isFile()) return send(res,404,{error:'not found'});
+    res.writeHead(200,{'Content-Type':'text/markdown; charset=utf-8','Cache-Control':'no-store'});
+    fs.createReadStream(abs).pipe(res);
+  },
   'POST /api/genteam/chat': async(u,res,req)=>{const b=JSON.parse(await readBody(req));send(res,200,await teamChat.send(b));},
   'GET /api/todos': async(u,res)=>send(res,200,todoStore.getState()),
   'POST /api/todos': async(u,res,req)=>{const b=JSON.parse(await readBody(req));if(b.action==='scan')send(res,200,await todoStore.scan());else if(b.action==='toggle')send(res,200,todoStore.setStatus(b.id,b.status));else if(b.action==='delete')send(res,200,todoStore.remove(b.id));else send(res,400,{error:'未知操作'});},
@@ -1281,6 +1305,7 @@ const wechatMirror = (() => {
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
+  if (req.method === 'GET' && (u.pathname === '/wechat-export' || u.pathname.startsWith('/wechat-export/'))) return serveWechatExport(u, res);
   // 静态资源：图标 / manifest
   if (req.method === 'GET' && /^\/app\/(icon_192\.png|icon_1024\.png|icon\.ico|manifest\.json)$/.test(u.pathname)) {
     const fp = path.join(__dirname, u.pathname);

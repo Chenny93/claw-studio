@@ -26,11 +26,24 @@ function build(env = process.env) {
   };
 }
 
+// 收集 --patch 叠加文件（按应用顺序：模型目录 → 内置 patches/ → 用户目录 CS_DSH_PATCH_DIR）
+function collectPatches(cfg, env = process.env) {
+  const out = [], seen = new Set();
+  const add = f => { try { if (!fs.statSync(f).isFile()) return; const p = path.resolve(f); if (!seen.has(p)) { seen.add(p); out.push(p); } } catch {} };
+  add(path.join(__dirname, 'deepseek-models.patch.yml'));
+  const dirs = [path.join(__dirname, 'patches'), env.CS_DSH_PATCH_DIR || path.join(cfg.DATA_DIR, 'dsh-patches')];
+  for (const d of dirs) {
+    let names; try { names = fs.readdirSync(d).filter(n => /\.ya?ml$/i.test(n)).sort(); } catch { continue; }
+    for (const n of names) add(path.join(d, n));
+  }
+  return out;
+}
+
 // 怎么启动 dsh 运行时：显式 DSH_BIN → node <bin>；否则 npx -y @deepseek-ai/dsh
 function launchSpec(cfg, env = process.env) {
   // 官方 DeepSeek 模型目录（v4-pro / flash / flash-vision-exp），走用户自己的 DEEPSEEK_API_KEY
-  const MODELS_PATCH = path.join(__dirname, 'deepseek-models.patch.yml');
-  const args = ['--profile', cfg.PROFILE, ...(fs.existsSync(MODELS_PATCH) ? ['--patch', MODELS_PATCH] : [])];
+  const patches = collectPatches(cfg, env);
+  const args = ['--profile', cfg.PROFILE, ...patches.flatMap(p => ['--patch', p])];
   const e = Object.assign({}, env, { DSH_HOME: cfg.DSH_HOME });
   if (cfg.DSH_BIN) return { command: process.execPath, args: [cfg.DSH_BIN, ...args], env: e };
   // 源码仓库：照搬官方 packages/sdk/client/src/launch.ts 的源码启动方式
@@ -46,4 +59,4 @@ function launchSpec(cfg, env = process.env) {
 
 const cfg = build();
 try { fs.mkdirSync(cfg.DATA_DIR, { recursive: true }); } catch {}
-module.exports = Object.assign({ build, launchSpec }, cfg);
+module.exports = Object.assign({ build, launchSpec, collectPatches }, cfg);

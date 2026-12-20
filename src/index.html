@@ -3233,8 +3233,8 @@ async function cronBadge(){try{const r=await api('/api/cron');const n=(r.jobs||[
 setTimeout(cronBadge,3000);setInterval(()=>{if(!document.hidden)cronBadge();},300000);
 async function loadCron(){
   $('#crontab').innerHTML='<div class="hint">加载中…</div>';
-  try{const r=await api('/api/cron');const jobs=r.jobs||[];const bad=jobs.filter(cronHealth);
-    $('#crontab').innerHTML=(bad.length?'<div class="cronban">⚠️ '+bad.length+' 个任务需要关注：'+bad.map(j=>esc(j.name)+'（'+esc(cronHealth(j))+'）').join('；')+'</div>':'')+(jobs.length?jobs.map(j=>{const st=j.state||{};const ok=st.lastRunStatus==='ok';const hz=cronHealth(j);
+  try{const r=await api('/api/cron');const jobs=r.jobs||[];const bad=jobs.filter(cronHealth);const ro=!!r.readOnly;const rohint=(ro&&r.hint)?'<div class="hint" style="padding:8px 12px">'+esc(r.hint)+'</div>':'';
+    $('#crontab').innerHTML=rohint+(bad.length?'<div class="cronban">⚠️ '+bad.length+' 个任务需要关注：'+bad.map(j=>esc(j.name)+'（'+esc(cronHealth(j))+'）').join('；')+'</div>':'')+(jobs.length?jobs.map(j=>{const st=j.state||{};const ok=st.lastRunStatus==='ok';const hz=cronHealth(j);
       const pill=!j.enabled?'<span class="pill off">已停用</span>':st.lastRunStatus==='skipped'?'<span class="pill err">上次跳过</span>':st.lastRunStatus==='error'?'<span class="pill err">'+(st.consecutiveErrors?'连续失败 '+st.consecutiveErrors+' 次':'失败')+'</span>':ok?'<span class="pill ok">正常</span>':'<span class="pill off">未运行</span>';
       const mode=(j.sessionTarget==='isolated'?'独立运行':'主会话提醒')+' · '+((j.delivery&&j.delivery.mode)==='none'?'结果存运行记录':'推送通知');
       const dstat=j.lastDeliveryStatus||(j.lastDelivered===true?'delivered':'');const dv=(j.delivery&&j.delivery.mode!=='none'&&dstat)?(' 投递 '+delivPill(dstat)):'';
@@ -3243,7 +3243,7 @@ async function loadCron(){
         '<div class="jm"><span>⏱ '+esc(schedText(j.schedule))+'</span>'+(j.enabled&&st.nextRunAtMs?'<span>⏭ '+fmt(st.nextRunAtMs)+'</span>':'')+(st.lastRunAtMs?'<span>⏮ '+fmt(st.lastRunAtMs)+'</span>':'')+'<span>'+mode+'</span>'+dv+fd+'</div>'+
         (st.lastError&&!ok&&j.enabled?'<div class="err" title="'+esc(st.lastError)+'">⚠ '+esc(st.lastError)+'</div>':'')+
         '<div class="jr" id="jr-'+j.id+'"></div></div>'+
-        '<div class="ja"><button class="ib" title="运行记录" data-c="runs" data-id="'+j.id+'">🕘</button><button class="ib" title="立即运行" data-c="run" data-id="'+j.id+'">▶</button><button class="ib" title="'+(j.enabled?'停用':'启用')+'" data-c="toggle" data-en="'+(j.enabled?1:0)+'" data-id="'+j.id+'">'+(j.enabled?'⏸':'⏵')+'</button><button class="ib" title="删除" data-c="remove" data-id="'+j.id+'" data-n="'+esc(j.name)+'">🗑</button></div></div>';}).join(''):'<div class="hint" style="padding:16px;text-align:center">'+esc(r.unsupported&&r.hint?r.hint:'还没有定时任务')+'</div>');
+        (ro?'<div class="ja"><span class="hint" title="由 DeepSeek Harness 管理">只读</span></div>':'<div class="ja"><button class="ib" title="运行记录" data-c="runs" data-id="'+j.id+'">🕘</button><button class="ib" title="立即运行" data-c="run" data-id="'+j.id+'">▶</button><button class="ib" title="'+(j.enabled?'停用':'启用')+'" data-c="toggle" data-en="'+(j.enabled?1:0)+'" data-id="'+j.id+'">'+(j.enabled?'⏸':'⏵')+'</button><button class="ib" title="删除" data-c="remove" data-id="'+j.id+'" data-n="'+esc(j.name)+'">🗑</button></div>')+'</div>';}).join(''):'<div class="hint" style="padding:16px;text-align:center">'+esc(r.unsupported&&r.hint?r.hint:'还没有定时任务')+'</div>');
     cronBadge();
   }catch(e){$('#crontab').innerHTML='<div class="hint">读取失败：'+esc(e.message)+'</div>';}
 }
@@ -3308,6 +3308,13 @@ function teamMentionHtml(text){
   if(names.length){const pat=names.map(n=>n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');out=out.replace(new RegExp('@(?:'+pat+')(?![A-Za-z0-9_])','gi'),m=>'<span class="mention-chip">'+m+'</span>');}
   return out.replace(/\n/g,'<br>');
 }
+function teamProcessHtml(t){
+  const steps=Array.isArray(t&&t.steps)?t.steps:[];if(!steps.length)return '';
+  let toolCount=0;const names=[];
+  for(const s of steps)for(const n of (s.tools||[])){toolCount++;if(!names.includes(n))names.push(n);}
+  const items=steps.map(s=>{const tx=String(s.text||'').trim(),tls=(s.tools||[]).map(n=>'<span class="pill off">🔧 '+esc(n)+'</span>').join(' '),tm=s.ts?'<span class="hint">'+esc(new Date(s.ts).toLocaleTimeString())+'</span>':'';return '<div class="ti" style="padding:4px 0;border-bottom:1px dashed var(--bd2)"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+tm+tls+'</div>'+(tx?'<div style="white-space:pre-wrap;color:var(--fg2);font-size:12px;margin-top:3px">'+esc(tx)+'</div>':'')+'</div>';}).join('');
+  return '<details class="tg tproc" style="margin-top:8px"><summary><span class="ch">▶</span>🧠 中间过程 '+steps.length+' 步'+(toolCount?' · 🔧 工具调用 '+toolCount+' 次'+(names.length?'（'+esc(names.slice(0,6).join('、'))+(names.length>6?' 等':'')+'）':''):'')+'</summary><div class="tl" style="gap:2px">'+items+'</div></details>';
+}
 function renderTeamChat(forceBottom){
   const log=$('#teamMainLog');if(!log)return;const rounds=(teamChat&&teamChat.rounds)||[];
   const prevTop=log.scrollTop,first=log.dataset.rendered!=='1';
@@ -3315,8 +3322,8 @@ function renderTeamChat(forceBottom){
   if(!rounds.length){const html='<div class="hint" style="padding:24px;text-align:center">还没有群聊消息。发送一条消息给团队吧。</div>';if(log._html!==html){log.innerHTML=html;log._html=html;}log.dataset.rendered='1';return;}
   const sts={running:['运行中','run'],done:['已回复','ok'],error:['失败','err'],cancelled:['已取消','off']};
   const html=rounds.slice(-30).map(r=>{
-    const us='<div class="tuser">'+(r.redacted?'<div class="hint" style="color:var(--bad)">敏感信息已脱敏</div>':'')+'<b>我</b> '+teamMentionHtml(r.user||'')+'</div>';
-    const ts=(r.targets||[]).map(t=>{const s=sts[t.status]||[t.status||'','off'];const body=t.status==='running'?'<span class="typing"><i></i><i></i><i></i></span>':(t.error?'<div style="white-space:pre-wrap;color:var(--bad)">'+esc(t.error)+'</div>':'<div class="tx" style="margin-top:6px">'+md(t.text||'')+'</div>');return '<div class="tmsg"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>'+esc(t.emoji||'👤')+' '+esc(t.memberName||t.memberId)+'</b><span class="pill '+s[1]+'">'+s[0]+'</span>'+(t.skill?'<span class="pill off">GenTeam Skill</span>':'')+'<span class="hint">'+esc(new Date(t.at||r.at).toLocaleTimeString())+'</span></div>'+body+'</div>';}).join('');
+    const us='<div class="tuser"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:11.5px;color:var(--mut);margin-bottom:4px"><b style="color:var(--fg)">我</b><span class="ts" style="font-variant-numeric:tabular-nums">'+esc(fmtS(r.at||Date.now()))+'</span></div>'+(r.redacted?'<div class="hint" style="color:var(--bad)">敏感信息已脱敏</div>':'')+'<div>'+teamMentionHtml(r.user||'')+'</div></div>';
+    const ts=(r.targets||[]).map(t=>{const s=sts[t.status]||[t.status||'','off'];const body=t.status==='running'?'<span class="typing"><i></i><i></i><i></i></span>':(t.error?'<div style="white-space:pre-wrap;color:var(--bad)">'+esc(t.error)+'</div>':teamProcessHtml(t)+'<div class="tx" style="margin-top:6px">'+md(t.text||'')+'</div>');const art=t.artifact?'<div class="hint" style="margin-top:6px">完整全文 '+esc(String(t.fullChars||t.artifact.chars||''))+' 字 · <a href="'+withBe('/api/genteam/artifact?path='+encodeURIComponent(t.artifact.path))+'" target="_blank" rel="noopener">打开完整输出</a></div>':'';return '<div class="tmsg"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>'+esc(t.emoji||'👤')+' '+esc(t.memberName||t.memberId)+'</b><span class="pill '+s[1]+'">'+s[0]+'</span>'+(t.skill?'<span class="pill off">GenTeam Skill</span>':'')+'<span class="hint">'+esc(new Date(t.at||r.at).toLocaleTimeString())+'</span></div>'+body+art+'</div>';}).join('');
     return '<div style="margin-bottom:10px">'+us+ts+'</div>';
   }).join('');
   if(log._html!==html){log.innerHTML=html;log._html=html;}
