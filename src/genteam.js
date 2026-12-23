@@ -1,7 +1,7 @@
 // Optional native Studio integration. Never proxy credentials or switch global defaults.
 const path=require('node:path'),fs=require('node:fs'),os=require('node:os');
 const {commanders,routes}=require('../skills/genteam/scripts/board.cjs');
-const levels={spark:'medium',astra:'medium',neon:'medium',fable:'medium',carbon:'medium',deepseek:'medium',hydrogen:'medium',grok:'medium'};
+const levels={spark:'medium',astra:'medium',neon:'medium',helium:'medium',carbon:'medium',deepseek:'medium',hydrogen:'medium',grok:'medium'};
 const check=(v,m)=>{if(!v)throw Error(m)};
 function modelRef(s){return [s.modelProvider,s.model].filter(Boolean).join('/')}
 async function options(b){
@@ -23,9 +23,9 @@ async function prepare(b,body){
  if(body.create)body.thinkingLevel=entry.thinking;
  return {alias,roles:cfg.roles,model:entry.id};
 }
-const MEMBER_ROLE={fable:'writer',neon:'builder',astra:'architect',deepseek:'scout',hydrogen:'visual',carbon:'carbon',grok:'challenger',spark:'spark',all:'all'};
+const MEMBER_ROLE={helium:'writer',neon:'builder',astra:'architect',deepseek:'scout',hydrogen:'visual',carbon:'carbon',grok:'challenger',spark:'spark',all:'all'};
 function memberRoute(text){
- const m=String(text||'').match(/^\s*@(spark|astra|carbon|deepseek|neon|hydrogen|fable|grok|所有智能体|all)(?![A-Za-z0-9_])/i);
+ const m=String(text||'').match(/^\s*@(spark|astra|carbon|deepseek|neon|hydrogen|helium|grok|所有智能体|all)(?![A-Za-z0-9_])/i);
  if(!m)return '';
  const k=m[1].toLowerCase();
  return k==='所有智能体'?'all':(MEMBER_ROLE[k]||'');
@@ -66,7 +66,7 @@ function usage(rows,days,runtime){
 const PLAYBOOK=[
   '默认协调者按用户请求判断：普通问答、快速查询、闲聊和一两句能答完的小事直接自己做，不建工单、不派单。',
   '长任务（调研、长文、文档、方案、跨文件开发）先拆解，再按专长派给最合适的一个角色，不重复派单。',
-  '专长参考：Fable 负责代码/网页/应用/技术设计与细致写作；Neon 负责带来源调研/最新资讯/对比表格；Carbon 负责战略推演与长期规划；Astra 负责决策与方案取舍；Grok 负责反方挑战；DeepSeek 负责参谋与快速整理；Hydrogen 负责分析与数据整理。',
+  '专长参考：Helium 负责代码/网页/应用/技术设计、细致写作与独立复核；Neon 负责带来源调研/最新资讯/对比表格；Carbon 负责战略推演与长期规划；Astra 负责决策与方案取舍；Grok 负责反方挑战；DeepSeek 负责参谋与快速整理；Hydrogen 负责分析与数据整理。',
   '用户点名某个成员或模型时按点名派；用户说“你自己来”或“停掉分派”时服从。',
   '判断/比较类问题可同时询问 2–3 位不同模型，收回意见后汇总共识、分歧与自己的建议。',
   '委派必须写清目标、输入和回复要求；成员完成后回执，负责人收回结果并给用户一份最终汇总。'
@@ -79,7 +79,7 @@ function defaultRoster(){
     {id:'deepseek',emoji:'📋',name:'DeepSeek',role:'Staff Officer / 参谋',model:'deepseek/deepseek-flash',thinking:'medium',instructions:'你是 DeepSeek，Staff Officer（参谋）。负责快速整理信息、起草计划与清单、跟进细节、准备决策材料，以及执行高频、成本敏感的辅助任务；向负责人报告结果，不要再次转派。',enabled:true},
     {id:'neon',emoji:'🔎',name:'Neon',role:'Intelligence Officer / 情报调研',model:'google-vertex/gemini-4-neon',thinking:'medium',instructions:'你是 Neon，Intelligence Officer（情报与调研负责人）。负责带来源的调研、最新资讯、来源核验、对比表和证据摘要；明确区分事实、推断和未知，引用来源。完成委派后向负责人汇报，不要再次转派。',enabled:true},
     {id:'hydrogen',emoji:'📊',name:'Hydrogen',role:'Analyst / 分析官',model:'google-vertex/gemini-4-hydrogen',thinking:'medium',instructions:'你是 Hydrogen，Analyst（分析官）。负责结构化分析、数据整理、摘要、检查与常规推理任务，注重效率和准确性；明确假设与不确定性。完成委派后向负责人汇报，不要再次转派。',enabled:true},
-    {id:'fable',emoji:'🛠️',name:'Fable',role:'Chief Engineer / 技术与写作',model:'requesty/anthropic/claude-fable-5.2',thinking:'medium',instructions:'你是 Fable，Chief Engineer（技术与写作负责人）。负责代码、网页与应用、技术方案、复杂文档和细致写作；先验证再给结论，指出风险和未验证项。完成委派后向负责人汇报，不要再次转派。',enabled:true},
+    {id:'helium',emoji:'⚛️',name:'Helium',role:'Chief Engineer / 技术与复核',model:'google-vertex/gemini-helium',thinking:'medium',instructions:'你是 Helium（Gemini Helium，Google Vertex），GenTeam 的首席工程师兼独立复核。负责代码、网页与应用、技术方案、复杂文档和细致写作；在非本人作者的项目中承担独立复核，验证结论、代码与证据，找出遗漏、反例与风险。先验证再给结论，明确区分已核验与未核验项。完成委派后向负责人汇报，不要再次转派。',enabled:true},
     {id:'grok',emoji:'⚔️',name:'Grok',role:'Red Team / Challenger',model:'requesty/grok-4.7',thinking:'medium',instructions:'你是 Grok，Red Team / Challenger（反方与挑战者）。负责提出反对意见、压力测试假设、寻找漏洞和替代解释，挑战团队共识；不要为了反对而反对，要给出可操作建议。完成委派后向负责人汇报，不要再次转派。',enabled:true}
   ];
 }
@@ -132,8 +132,8 @@ function boards(){
   const out=[];for(const n of names.slice(0,80)){try{const b=JSON.parse(fs.readFileSync(path.join(boardDir(),n),'utf8'));if(!b||!b.id)continue;out.push({id:String(b.id),level:b.level||'',commander:b.commander||'',criteria:String(b.criteria||''),created:Number(b.created)||0,status:b.status||'open',charged:Number(b.charged)||0,budget:Number(b.budget)||120000,tickets:(Array.isArray(b.tickets)?b.tickets:[]).map(t=>({ticket:t.ticket,role:t.role,state:t.state,task:String(t.task||'').slice(0,300),reserved:Number(t.reserved)||0,used:t.used==null?null:Number(t.used),summary:String(t.summary||'').slice(0,300),model:t.spawn&&t.spawn.model||''}))});}catch{}}
   return out.sort((a,b)=>b.created-a.created).slice(0,30);
 }
-const ROLE_MEMBER={writer:'fable',reviewer:'fable',builder:'neon',visual:'hydrogen',carbon:'carbon',architect:'astra',scout:'deepseek',challenger:'grok'};
-function teamState(dataDir){const r=loadRoster(dataDir),bs=boards(),stats={};for(const b of bs)for(const t of b.tickets||[]){const mid=ROLE_MEMBER[t.role];if(!mid)continue;const s=stats[mid]=stats[mid]||{tickets:0,reserved:0,used:0,unknown:0};s.tickets++;s.reserved+=Number(t.reserved)||0;if(t.used==null)s.unknown++;else s.used+=Number(t.used)||0;}return {playbook:r.playbook,members:r.members,boards:bs,stats};}
+const ROLE_MEMBER={writer:'helium',reviewer:'helium',builder:'neon',visual:'hydrogen',carbon:'carbon',architect:'astra',scout:'deepseek',challenger:'grok'};
+function teamState(dataDir){const r=loadRoster(dataDir),bs=boards(),stats={};const byModel=new Map(r.members.filter(m=>m.model&&m.model!=='auto').map(m=>[m.model,m.id]));for(const b of bs)for(const t of b.tickets||[]){const mid=(t.model&&byModel.has(t.model))?byModel.get(t.model):(t.model?'':ROLE_MEMBER[t.role]);if(!mid)continue;const s=stats[mid]=stats[mid]||{tickets:0,reserved:0,used:0,unknown:0};s.tickets++;s.reserved+=Number(t.reserved)||0;if(t.used==null)s.unknown++;else s.used+=Number(t.used)||0;}return {playbook:r.playbook,members:r.members,boards:bs,stats};}
 function redact(text){
   let out=String(text||''),n=0;
   const sub=(re,fn)=>{out=out.replace(re,(...a)=>{const r=fn(...a);if(r!==a[0])n++;return r;});};

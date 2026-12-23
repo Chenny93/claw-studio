@@ -3,6 +3,16 @@ const fs = require('fs'), path = require('path'), https = require('https'), { sp
 const platform = require('./platform');
 module.exports = function ocUpdate({ runtimeDir = platform.runtimeDir() } = {}) {
   const STATUS = path.join(runtimeDir, 'oc-update-status.json');
+  const startedAt = Date.now();
+  const readStatus = () => {
+    const s = rd(STATUS);
+    if (s && s.state === 'done' && s.needRelaunch && s.at && startedAt > s.at) {
+      const next = Object.assign({}, s, { needRelaunch: false, relaunchedAt: startedAt });
+      try { fs.writeFileSync(STATUS, JSON.stringify(next, null, 1)); } catch {}
+      return next;
+    }
+    return s;
+  };
   const rd = p => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
   const current = () => (rd(path.join(runtimeDir, 'openclaw', 'node_modules', 'openclaw', 'package.json')) || {}).version || null;
   const vnum = v => String(v || '0').split(/[.-]/).slice(0, 3).map(Number).reduce((a, x) => a * 10000 + (x || 0), 0);
@@ -14,11 +24,11 @@ module.exports = function ocUpdate({ runtimeDir = platform.runtimeDir() } = {}) 
     req.on('error', rej); req.on('timeout', () => req.destroy(new Error('timeout')));
   });
   async function check(force) {
-    if (!force && cache && Date.now() - cache.t < 3600e3) return Object.assign({}, cache.v, { current: current(), status: rd(STATUS) });
+    if (!force && cache && Date.now() - cache.t < 3600e3) return Object.assign({}, cache.v, { current: current(), status: readStatus() });
     const cur = current(); let latest = null, error = null;
     try { const j = await getJson('https://registry.npmjs.org/openclaw'); latest = j['dist-tags'] && j['dist-tags'].latest; } catch (e) { error = e.message; }
     const v = { current: cur, latest, available: !!(cur && latest && vnum(latest) > vnum(cur)), error, checkedAt: Date.now() };
-    cache = { t: Date.now(), v }; return Object.assign({}, v, { status: rd(STATUS) });
+    cache = { t: Date.now(), v }; return Object.assign({}, v, { status: readStatus() });
   }
   function start(target) {
     const s = rd(STATUS);
@@ -33,5 +43,5 @@ module.exports = function ocUpdate({ runtimeDir = platform.runtimeDir() } = {}) 
       { detached: false, stdio: 'ignore', windowsHide: true, env });
     p.unref(); cache = null; return { started: true, pid: p.pid };
   }
-  return { check, start, status: () => rd(STATUS) };
+  return { check, start, status: readStatus };
 };

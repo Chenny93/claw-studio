@@ -191,30 +191,3 @@ curl -s http://127.0.0.1:28900/api/ping
 1. 在 ECS 停止并禁用 `claw-gateway.service`、`claw-studio.service`；
 2. 本地重新启用原计划任务 `ClawStudio Independent OpenClaw Gateway`/launch.ps1；
 3. 本地继续使用原有 `D:\claw-runtime` 数据。不要同时运行两端网关（端口/状态会分叉）。
-
-
-## 6. 首次部署实测补充（2026-12-15）
-
-本次在阿里云 ECS（`ecs.e-c1m4.2xlarge`，Alibaba Cloud Linux 4，256 GiB 系统盘、无数据盘）已完成首次部署并验证成功，过程中确认了以下额外步骤：
-
-1. **源码目录必须包含 `skills/`**：`src/genteam.js` 依赖 `../skills/genteam/scripts/board.cjs`；源码归档/安装必须包含 `skills/`。
-2. **清理 Windows 代理环境**：本地 `state/.env` 和 `state/openclaw.json` 的 `env.vars` 中有 `HTTP_PROXY/HTTPS_PROXY=http://127.0.0.1:15236`、`NODE_USE_ENV_PROXY=1`。Linux 上该代理不存在，会阻断 API 调用；部署时删除这些代理键（保留 `NO_PROXY` 即可）。`openclaw.json` 的 `agents.defaults.workspace` 需改为 `/opt/claw-runtime/workspace`。
-3. **Google Vertex ADC**：`GOOGLE_APPLICATION_CREDENTIALS` 原为 Windows 路径；上传 ADC JSON 到 `/opt/claw-runtime/state/gcloud-adc.json`，更新 `.env` 中该变量，并 `chmod 600`。
-4. **清除跨机 gateway 所有权租约**：从 Windows 复制 `state/state/openclaw.sqlite` 后，`state_leases` 表仍记录旧主机 `LAPTOP-F7SC8E10` 的 gateway owner，网关会报 “cannot verify Gateway ownership” 拒绝启动。部署前在停止服务状态执行：
-   ```bash
-   /opt/claw-runtime/node/bin/node -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('/opt/claw-runtime/state/state/openclaw.sqlite');db.prepare(\"delete from state_leases where scope='gateway-owner' and lease_key='global'\").run();db.close()"
-   ```
-5. **权限**：归档解压后目录多为 0777，OpenClaw 会拒绝 world-writable 的凭证目录/插件目录（Client credential directory is unsafe / blocked plugin candidate）。需 `chmod -R go-w /opt/claw-runtime/state /opt/claw-runtime/workspace /opt/claw-runtime/dsh-home /opt/claw-studio /var/lib/claw-studio`，`chmod 700` 保护 state、credentials、client、control、agents 等敏感目录，`.env`/`openclaw.json`/`gcloud-adc.json` 600。
-6. **DSH 运行时**：源码仓库缺少 `patches/*.patch`，`pnpm install --frozen-lockfile` 会报 `ERR_PNPM_PATCH_NOT_FOUND`。改用官方 npm 包（固定版本）：
-   ```bash
-   mkdir -p /opt/claw-runtime/dsh-pkg && cd /opt/claw-runtime/dsh-pkg
-   echo '{"name":"claw-dsh-runtime","private":true}' > package.json
-   npm install @deepseek-ai/dsh@0.2.3-alpha.4 --no-audit --no-fund
-   npm install-scripts approve @deepseek-ai/dsh-subprocess-local koffi node-pty protobufjs
-   npm rebuild @deepseek-ai/dsh-subprocess-local koffi node-pty protobufjs
-   ```
-   systemd 单元已设置 `DSH_BIN=/opt/claw-runtime/dsh-pkg/node_modules/@deepseek-ai/dsh/lib/bin.js`；`backend-dsh.js` 也会自动探测该路径。
-7. **npm 11 install scripts**：安装 OpenClaw / DSH 包时 npm 默认不执行依赖 install scripts；需在对应目录执行 `npm install-scripts approve esbuild protobufjs openclaw @google/genai`（或等价列表）后 `npm rebuild <pkgs>`。
-8. **AccessKey 使用**：本次通过 Workbench CLI/阿里云 API 使用了临时 RAM AccessKey；部署完成后请在 RAM 控制台禁用/删除该 AccessKey 并轮换密钥。
-
-部署完成后验收结果：`claw-gateway.service` 与 `claw-studio.service` 均为 active；`127.0.0.1:28816/health` 返回 live；`127.0.0.1:28900/api/ping` 返回 ok；`/api/backends?backend=new` 中 `new.state=ready`；模型列表与会话列表可读。

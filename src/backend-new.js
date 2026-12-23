@@ -1,7 +1,7 @@
 // 新版后端适配层：官方 OpenClaw（独立运行时，默认 D:\claw-runtime，网关 28816）
 // 只在用户切换到「官方 OpenClaw」后端时生效；Genspark Claw 后端代码完全不受影响。
 const fs = require('fs'), path = require('path'), { pathToFileURL } = require('url');
-const platform = require('./platform'), { splitAttached, resolveImagePath } = require('./attach');
+const platform = require('./platform'), { splitAttached, resolveImagePath, fileSizeOrNull } = require('./attach');
 
 module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(), port = Number(process.env.CS_OPENCLAW_PORT)||28816 } = {}) {
   const CONNECTOR = path.join(runtimeDir, 'connector', 'gw-new.mjs');
@@ -200,7 +200,7 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
           if (fs.existsSync(p) && !images.some(im => im.path === p)) images.push({ src: '/api/file?path=' + encodeURIComponent(p), path: p });
         }
       }
-      const files = attached.filter(p => !/\.(png|jpe?g|gif|webp|bmp)$/i.test(p)).map(p => ({ path: p, name: platform.baseName(p) }));
+      const files = attached.filter(p => !/\.(png|jpe?g|gif|webp|bmp)$/i.test(p)).map(p0 => { const p = resolveImagePath(p0, runtimeDir); return { path: p, name: platform.baseName(p), size: fileSizeOrNull(p) }; });
       if (m.role === 'user' && tools.length) { out.push({ intermediate:true,id:'tools:'+tools[0].id, role: 'assistant', text: '', images: [], files: [], ts: m.timestamp, tools }); tools = []; byId = {}; }
       if (!text.trim() && !images.length && !files.length) continue;
       const intermediate=isIntermediate(m);
@@ -349,9 +349,22 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
       // Disconnected runs may never deliver a terminal event.
       if(runText.size>64)runText.delete(runText.keys().next().value);
       if (p.state === 'final' || p.state === 'aborted' || p.state === 'error') runText.delete(p.runId);
-      return { event: 'chat', payload: { runId: p.runId, sessionKey: p.sessionKey, state: p.state, errorMessage: p.errorMessage, message: { role: 'assistant', content: [{ type: 'text', text: t }] } } };
+      const errMsg = p.errorMessage || (p.errorCode ? (p.errorType ? p.errorType + ' (' + p.errorCode + ')' : p.errorCode) : undefined);
+      const chatPayload = { runId: p.runId, sessionKey: p.sessionKey, state: p.state, errorMessage: errMsg, message: { role: 'assistant', content: [{ type: 'text', text: t }] } };
+      if (p.errorDetail && typeof p.errorDetail === 'object') chatPayload.errorDetail = p.errorDetail;
+      if (p.errorKind) chatPayload.errorKind = p.errorKind;
+      if (p.stopReason) chatPayload.stopReason = p.stopReason;
+      return { event: 'chat', payload: chatPayload };
     }
     if (f.event === 'agent') {
+      if (p.stream === 'lifecycle' && p.data && (p.data.phase === 'fallback' || p.data.phase === 'fallback_cleared')) {
+        const d = p.data;
+        return { event: 'agent', payload: { runId: p.runId, sessionKey: p.sessionKey, stream: 'lifecycle', data: {
+          phase: d.phase, selectedProvider: d.selectedProvider, selectedModel: d.selectedModel,
+          activeProvider: d.activeProvider, activeModel: d.activeModel, previousActiveModel: d.previousActiveModel,
+          reason: d.reason, reasonSummary: d.reasonSummary
+        } } };
+      }
       if (p.stream === 'tool' || (p.data && p.data.toolName)) return { event: 'agent', payload: { runId: p.runId, sessionKey: p.sessionKey, stream: 'tool', data: { name: (p.data && (p.data.name || p.data.toolName)) || '工具' } } };
       return null;
     }
@@ -421,15 +434,20 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
       const n=normalized.get(f); if(!n)return;
       if(finalOnly){
         if(n.event==='agent'){
+          if(n.payload.stream==='lifecycle'){write({event:'lifecycle.fallback',payload:{runId:n.payload.runId,sessionKey:n.payload.sessionKey,data:n.payload.data}});return;}
           if(activity&&n.payload.runId)write({event:'activity.tool',payload:{runId:n.payload.runId,name:n.payload.data?.name}});
           return;
         }
         if(n.event==='chat'){
-          const {runId,sessionKey,state,errorMessage}=n.payload;
+          const {runId,sessionKey,state,errorMessage,errorDetail,errorKind,stopReason}=n.payload;
           if(state==='delta'&&announced===runId)return;
           announced=state==='delta'?runId:null;
           // Text is read from committed history. Never stream accumulated tool prose here.
-          write({event:'chat',payload:{runId,sessionKey,state,errorMessage}});return;
+          const out={runId,sessionKey,state,errorMessage};
+          if(errorDetail)out.errorDetail=errorDetail;
+          if(errorKind)out.errorKind=errorKind;
+          if(stopReason)out.stopReason=stopReason;
+          write({event:'chat',payload:out});return;
         }
       }
       write(n);

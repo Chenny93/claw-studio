@@ -11,12 +11,14 @@ const ocUpd = require('./oc-update')();
 const memHealth = require('./memhealth');
 const perf = require('./perf');   // 官方最新 OpenClaw（可选后端）
 const platform = require('./platform');
-const { splitAttached, findImagePaths, resolveImagePath } = require('./attach');
+const { splitAttached, findImagePaths, resolveImagePath, resolveUploadedRef, streamUpload } = require('./attach');
 const C = require('./config');
 const { STATE, SDIR, WORKSPACE, LOGDIR, CLAW_EXE, ASAR, PORT } = C;
 fs.mkdirSync(C.DATA_DIR, { recursive: true });
-const teamChat = require('./genteam-chat')({ dataDir: C.DATA_DIR, newBackend, team });
+const teamChat = require('./genteam-chat')({ dataDir: C.DATA_DIR, newBackend, team, uploadDir: path.join(C.RUNTIME_DIR, 'state', 'claw-studio', 'uploads') });
+const artifactReader = require('./genteam-artifact');
 const todoStore = require('./todos')({ dataDir: C.DATA_DIR, newBackend });
+const xPicksStore = require('./x-picks')({ dataDir: C.DATA_DIR });
 const UPLOADS = path.join(C.DATA_DIR, 'uploads');
 const META = path.join(C.DATA_DIR, 'meta.json');
 const GSK_PKG = path.join(C.CLAW_ROOT, 'bundled-resources', 'openclaw', 'node_modules', '@genspark', 'cli', 'package.json');
@@ -620,6 +622,17 @@ const routes = {
     send(res, 200, await translateText(text, to));
   },
   'GET /api/ping': (u, res) => { res.setHeader('Access-Control-Allow-Origin', '*'); send(res, 200, { ok: true, build: frontHash(), pid: process.pid, node: process.version, electron: !!process.versions.electron, up: process.uptime() }); },
+  'GET /wxopen': (u, res) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end('<!doctype html><html><head><meta charset="utf-8"><title>打开微信</title><style>body{font-family:system-ui,sans-serif;padding:24px}a{display:inline-block;padding:12px 22px;background:#07c160;color:#fff;border-radius:10px;text-decoration:none;font-weight:600}</style></head><body><h2>打开微信</h2><p><a id="open" href="weixin://">点击打开微信</a></p><script>setTimeout(function(){location.href="weixin://";},400);</script></body></html>'); },
+  'GET /cua-flow/file': (u, res) => {
+    const n = u.searchParams.get('name') || '';
+    const allowed = ['cua-flow-server.mjs', 'cua-flow.mjs', 'start-cua-flow.ps1', 'install-cua-flow.ps1'];
+    if (!allowed.includes(n)) return send(res, 404, { error: 'not found' });
+    try {
+      const body = fs.readFileSync(path.join('/opt/claw-runtime/workspace/cua-flow-prototype', n));
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': body.length });
+      res.end(body);
+    } catch { res.writeHead(404); res.end('not found'); }
+  },
   'GET /': async (u, res) => {
     const [gensparkUp, newUp] = await Promise.all([portOpen(gensparkGwPort()), portOpen(newBackend.versions().port || 28816)]);
     const boot = { gensparkUp, newUp, dshAvailable: dshBackend.available(), savedBackend: readStudioPrefs().backend || null };
@@ -645,7 +658,7 @@ const routes = {
     let st; try { st = fs.statSync(p); } catch { return send(res, 404, { error: '文件不存在或已被移动：' + p }); }
     if (!st.isFile()) return send(res, 400, { error: '不是文件' });
     const ext = (p.split('.').pop() || '').toLowerCase();
-    const TYPES = { pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', csv: 'text/plain; charset=utf-8', log: 'text/plain; charset=utf-8', json: 'application/json; charset=utf-8', ipynb: 'application/json; charset=utf-8', py: 'text/plain; charset=utf-8', js: 'text/plain; charset=utf-8', html: 'text/plain; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', mp3: 'audio/mpeg', wav: 'audio/wav' };
+    const TYPES = { pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', csv: 'text/plain; charset=utf-8', log: 'text/plain; charset=utf-8', json: 'application/json; charset=utf-8', ipynb: 'application/json; charset=utf-8', py: 'text/plain; charset=utf-8', js: 'text/plain; charset=utf-8', html: 'text/plain; charset=utf-8', zip: 'application/zip', '7z': 'application/x-7z-compressed', rar: 'application/vnd.rar', gz: 'application/gzip', tar: 'application/x-tar', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', mp3: 'audio/mpeg', wav: 'audio/wav' };
     const name = platform.baseName(p);
     res.writeHead(200, { 'Content-Type': dl ? 'application/octet-stream' : (TYPES[ext] || 'application/octet-stream'), 'Content-Length': st.size,
       'Content-Disposition': (dl ? 'attachment' : 'inline') + "; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
@@ -706,18 +719,40 @@ const routes = {
     const r = await gw.call('sessions.patch', { key, model: model || null });
     send(res, 200, { ok: true, model: r.entry && r.entry.model });
   },
+  'POST /api/upload': (u, res, req) => {
+    const scope = u.searchParams.get('scope') || 'chat';
+    const rootDir = scope === 'team' ? path.join(C.RUNTIME_DIR, 'state', 'claw-studio', 'uploads') : UPLOADS;
+    streamUpload(req, res, {
+      rootDir,
+      name: u.searchParams.get('name') || 'file',
+      mime: u.searchParams.get('mime') || req.headers['content-type'] || 'application/octet-stream',
+      safeName,
+      send,
+    });
+  },
   'POST /api/send': async (u, res, req) => {
-    const body = JSON.parse(await readBody(req)); let { key, message, files, model } = body;
+    const body = JSON.parse(await readBody(req)); let { key, message, files, uploadedFiles, model } = body;
     files = Array.isArray(files) ? files.slice(0, 20) : [];
-    if ((!message || !message.trim()) && !files.length) return send(res, 400, { error: '消息为空' });
+    uploadedFiles = Array.isArray(uploadedFiles) ? uploadedFiles.slice(0, 20) : [];
+    if ((!message || !message.trim()) && !files.length && !uploadedFiles.length) return send(res, 400, { error: '消息为空' });
     if (!key) key = 'agent:main:chat-' + Date.now();
     if (model) { try { await gw.call('sessions.patch', { key, model }); } catch {} }
     syncWsForSession(key, body.workspace);
     try { const meta = loadMeta(); meta[key] = meta[key] || {}; meta[key].wsSig = wsSig(readWs().path || null); saveMeta(meta); } catch {}
-    // 所有附件都存到 workspace\uploads，路径附在消息末尾（与 Claw 原界面一致）；图片额外作为多模态附件发送
+    // 所有附件都存到 uploads，路径附在消息末尾（与 Claw 原界面一致）；图片额外作为多模态附件发送
     fs.mkdirSync(UPLOADS, { recursive: true });
     const saved = [], attachments = [];
+    for (const ref of uploadedFiles) {
+      if (saved.length >= 20) break;
+      const resolved = resolveUploadedRef(ref, UPLOADS);
+      if (!resolved) return send(res, 400, { error: '附件引用无效或文件已不存在：' + String((ref && ref.name) || 'file') });
+      saved.push(resolved.path);
+      if (/^image\//i.test(resolved.mime || '') && resolved.size <= 5e6) {
+        attachments.push({ type: 'image', mimeType: resolved.mime, fileName: resolved.name, content: fs.readFileSync(resolved.path).toString('base64') });
+      }
+    }
     for (const f of files) {
+      if (saved.length >= 20) break;
       const buf = Buffer.from(f.b64, 'base64');
       const p = path.join(UPLOADS, Date.now() + '-' + Math.random().toString(36).slice(2, 6) + '-' + safeName(f.name));
       fs.writeFileSync(p, buf); saved.push(p);
@@ -963,6 +998,31 @@ async function translateTextDS(text, to) {
     m.set(key, out.trim()); trSave(); return { text: out.trim(), cached: false, provider: 'deepseek' };
   } finally { clearTimeout(tm); }
 }
+async function serveGenteamArtifact(u,res){
+  const root=path.resolve(process.env.GENTEAM_OUTPUT_DIR||path.join(process.env.OPENCLAW_WORKSPACE||'/opt/claw-runtime/workspace','genteam_outputs'));
+  const abs=path.resolve(String(u.searchParams.get('path')||''));
+  if(!abs.startsWith(root+path.sep)) return send(res,403,{error:'forbidden'});
+  let realRoot, realAbs, st;
+  try { realRoot=fs.realpathSync(root); realAbs=fs.realpathSync(abs); st=fs.statSync(realAbs); } catch { return send(res,404,{error:'not found'}); }
+  if(!realAbs.startsWith(realRoot+path.sep)) return send(res,403,{error:'forbidden'});
+  if(!st.isFile()) return send(res,404,{error:'not found'});
+  if(u.searchParams.get('raw')==='1'){
+    const name=path.basename(realAbs).replace(/["\r\n]/g,'_');
+    const headers={'Content-Type':'text/markdown; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+    headers['Content-Disposition']=(u.searchParams.get('download')==='1'?'attachment':'inline')+'; filename="'+name+'"';
+    res.writeHead(200,headers); fs.createReadStream(realAbs).pipe(res); return;
+  }
+  try {
+    const text=await fs.promises.readFile(realAbs,'utf8');
+    const q=new URLSearchParams();
+    for(const [k,v] of u.searchParams) if(k!=='raw'&&k!=='download') q.append(k,v);
+    const rawParams=new URLSearchParams(q); rawParams.set('raw','1');
+    const dlParams=new URLSearchParams(q); dlParams.set('raw','1'); dlParams.set('download','1');
+    const html=artifactReader.renderArtifactPage({text,filePath:realAbs,rawUrl:'/api/genteam/artifact?'+rawParams.toString(),downloadUrl:'/api/genteam/artifact?'+dlParams.toString()});
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
+    res.end(html);
+  } catch(e) { send(res,500,{error:'render failed'}); }
+}
 // ---------- 官方 OpenClaw 后端路由（只覆盖与网关相关的接口；本地文件类接口仍复用原实现）----------
 const newRoutes = {
   // ===== 2026-12-12 parity: these used to fall through to the Genspark handlers (wrong data / wrong gateway) =====
@@ -1015,17 +1075,13 @@ const newRoutes = {
   'GET /api/genteam/team': async(u,res)=>send(res,200,team.teamState(C.DATA_DIR)),
   'POST /api/genteam/team': async(u,res,req)=>{const b=JSON.parse(await readBody(req));send(res,200,b.action==='add'?team.addMember(C.DATA_DIR,b):b.action==='delete'?team.deleteMember(C.DATA_DIR,b.id):team.saveMember(C.DATA_DIR,b));},
   'GET /api/genteam/chat': async(u,res)=>send(res,200,await teamChat.getState()),
-  'GET /api/genteam/artifact': (u,res)=>{
-    const root=path.resolve(process.env.GENTEAM_OUTPUT_DIR||path.join(process.env.OPENCLAW_WORKSPACE||'/opt/claw-runtime/workspace','genteam_outputs'));
-    const abs=path.resolve(String(u.searchParams.get('path')||''));
-    if(!abs.startsWith(root+path.sep)) return send(res,403,{error:'forbidden'});
-    if(!fs.existsSync(abs)||!fs.statSync(abs).isFile()) return send(res,404,{error:'not found'});
-    res.writeHead(200,{'Content-Type':'text/markdown; charset=utf-8','Cache-Control':'no-store'});
-    fs.createReadStream(abs).pipe(res);
-  },
+  'GET /api/genteam/artifact': serveGenteamArtifact,
   'POST /api/genteam/chat': async(u,res,req)=>{const b=JSON.parse(await readBody(req));send(res,200,await teamChat.send(b));},
+  'POST /api/genteam/chat/discuss': async(u,res,req)=>{const b=JSON.parse(await readBody(req));send(res,200,await teamChat.continueDiscussion(b));},
   'GET /api/todos': async(u,res)=>send(res,200,todoStore.getState()),
-  'POST /api/todos': async(u,res,req)=>{const b=JSON.parse(await readBody(req));if(b.action==='scan')send(res,200,await todoStore.scan());else if(b.action==='toggle')send(res,200,todoStore.setStatus(b.id,b.status));else if(b.action==='delete')send(res,200,todoStore.remove(b.id));else send(res,400,{error:'未知操作'});},
+  'POST /api/todos': async(u,res,req)=>{const b=JSON.parse(await readBody(req));if(b.action==='scan')send(res,200,await todoStore.scan());else if(b.action==='add')send(res,200,todoStore.add(b));else if(b.action==='toggle')send(res,200,todoStore.setStatus(b.id,b.status));else if(b.action==='delete')send(res,200,todoStore.remove(b.id));else send(res,400,{error:'未知操作'});},
+  'GET /api/x-picks': async(u,res)=>send(res,200,xPicksStore.getState()),
+  'POST /api/x-picks': async(u,res,req)=>{const b=JSON.parse(await readBody(req));if(b.action==='add')send(res,200,xPicksStore.add(b));else if(b.action==='status')send(res,200,xPicksStore.setStatus(b.id,b.status,b.note));else if(b.action==='update')send(res,200,xPicksStore.update(b.id,b));else if(b.action==='delete')send(res,200,xPicksStore.remove(b.id));else send(res,400,{error:'未知操作'});},
   'GET /api/genteam/usage': async(u,res)=>{
     const days=Math.min(90,Math.max(1,Math.trunc(+u.searchParams.get('days')||14)));
     const rows=await shareRead('native-list',()=>team.list(newBackend));
@@ -1233,15 +1289,31 @@ const newRoutes = {
   },
   'GET /api/ctxcost': async (u, res) => { let last = null; try { const h = await newBackend.call('chat.history', { sessionKey: u.searchParams.get('key'), limit: 40 }, 20000); for (const m of h.messages || []) if (m.role === 'assistant' && m.usage) last = Object.assign({}, m.usage, { at: m.timestamp || 0, model: m.model || '' }); } catch {} send(res, 200, { report: null, last }); },
   'GET /api/info': async(u,res)=>{const st=await newBackend.status();send(res,200,{openclaw:st.server||st.openclaw,backend:'new',backendState:st.state,backendError:st.error});},
+  'POST /api/upload': (u, res, req) => {
+    const nativeUploads = path.join(NEW_RT, 'state', 'claw-studio', 'uploads');
+    streamUpload(req, res, {
+      rootDir: nativeUploads,
+      name: u.searchParams.get('name') || 'file',
+      mime: u.searchParams.get('mime') || req.headers['content-type'] || 'application/octet-stream',
+      safeName,
+      send,
+    });
+  },
   'POST /api/send': async (u, res, req) => {
-    const body=JSON.parse(await readBody(req)), {key,message,submissionId,files=[]}=body;
-    if (!key || !/^cs-[a-z0-9-]{16,80}$/i.test(submissionId||'') || !Array.isArray(files) || files.length>20 || (!message?.trim()&&!files.length))
+    const body=JSON.parse(await readBody(req)), {key,message,submissionId,files=[],uploadedFiles=[]}=body;
+    if (!key || !/^cs-[a-z0-9-]{16,80}$/i.test(submissionId||'') || !Array.isArray(files) || !Array.isArray(uploadedFiles) || (files.length+uploadedFiles.length)>20 || (!message?.trim()&&!files.length&&!uploadedFiles.length))
       return send(res,400,{error:'请刷新 Studio 并确认消息和附件'});
     let session,plan;
     try { plan=await team.prepare(newBackend,body);session=await newBackend.prepare(body); }
     catch(e) { return send(res,409,{error:e.message}); }
     const saved=[],attachments=[];
     const nativeUploads=path.join(NEW_RT,'state','claw-studio','uploads');
+    for (const ref of uploadedFiles) {
+      const resolved=resolveUploadedRef(ref,nativeUploads);
+      if (!resolved) return send(res,400,{error:'附件引用无效或文件已不存在：'+String((ref&&ref.name)||'file')});
+      saved.push(resolved.path);
+      if (/^image\//i.test(resolved.mime||'') && resolved.size<=5e6) attachments.push({type:'image',mimeType:resolved.mime,fileName:resolved.name,content:fs.readFileSync(resolved.path).toString('base64')});
+    }
     if (files.length) fs.mkdirSync(nativeUploads,{recursive:true});
     for (const [i,f] of files.entries()) {
       const buf=Buffer.from(f.b64,'base64'), p=path.join(nativeUploads,submissionId+'-'+i+'-'+safeName(f.name));
@@ -1316,6 +1388,7 @@ http.createServer(async (req, res) => {
   if (req.method === 'GET' && u.pathname === '/secretscan.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(path.join(__dirname, 'secretscan.js'))); }
   if (req.method === 'GET' && u.pathname === '/favicon.ico') { try { res.writeHead(200, { 'Content-Type': 'image/x-icon' }); return res.end(fs.readFileSync(path.join(__dirname, 'app', 'icon.ico'))); } catch {} }
   // 后端切换：backend=new 走独立官方 OpenClaw；backend=dsh 走 DeepSeek Harness（均不依赖 Genspark Claw）
+  if (req.method === 'GET' && u.pathname === '/api/genteam/artifact') return serveGenteamArtifact(u, res);
   const be = u.searchParams.get('backend') || req.headers['x-cs-backend'];
   if (be === 'dsh') {
     const rk = (req.method === 'HEAD' ? 'GET' : req.method) + ' ' + u.pathname;

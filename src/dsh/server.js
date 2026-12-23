@@ -9,10 +9,11 @@ const { DshStore, toTranscript, textOf } = require('./dsh-store');
 const scheduleStore = require('./schedule-store');
 const perf = require('./perf');
 const memHealth = require('./memhealth');
+const { resolveUploadedRef, streamUpload } = require('../attach');
 
 const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp)$/i;
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' };
-const RAW_TYPES = { pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', csv: 'text/plain; charset=utf-8', log: 'text/plain; charset=utf-8', json: 'application/json; charset=utf-8', ipynb: 'application/json; charset=utf-8', py: 'text/plain; charset=utf-8', js: 'text/plain; charset=utf-8', html: 'text/plain; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', mp3: 'audio/mpeg', wav: 'audio/wav' };
+const RAW_TYPES = { pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', csv: 'text/plain; charset=utf-8', log: 'text/plain; charset=utf-8', json: 'application/json; charset=utf-8', ipynb: 'application/json; charset=utf-8', py: 'text/plain; charset=utf-8', js: 'text/plain; charset=utf-8', html: 'text/plain; charset=utf-8', zip: 'application/zip', '7z': 'application/x-7z-compressed', rar: 'application/vnd.rar', gz: 'application/gzip', tar: 'application/x-tar', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', mp3: 'audio/mpeg', wav: 'audio/wav' };
 const SDK_IMAGE = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 const BUILTIN_MODELS = [
   { id: 'deepseek-official/deepseek-flash', name: 'DeepSeek-V4.1-Flash', vision: true, ctx: 1048576 },
@@ -359,17 +360,37 @@ function createApp(opts) {
       patchMeta(key, m => { if (model) m.model = model; else delete m.model; });
       send(res, 200, { ok: true, model: model || models().default });
     },
+    'POST /api/upload': (u, res, req) => {
+      streamUpload(req, res, {
+        rootDir: UPLOADS,
+        name: u.searchParams.get('name') || 'file',
+        mime: u.searchParams.get('mime') || req.headers['content-type'] || 'application/octet-stream',
+        safeName,
+        send,
+      });
+    },
     'POST /api/send': async (u, res, req) => {
-      const body = await readJson(req); let { key, message, files, model } = body;
+      const body = await readJson(req); let { key, message, files, uploadedFiles, model } = body;
       files = Array.isArray(files) ? files.slice(0, 20) : [];
-      if ((!message || !String(message).trim()) && !files.length) return send(res, 400, { error: '消息为空' });
+      uploadedFiles = Array.isArray(uploadedFiles) ? uploadedFiles.slice(0, 20) : [];
+      if ((!message || !String(message).trim()) && !files.length && !uploadedFiles.length) return send(res, 400, { error: '消息为空' });
       const persisted = !!(key && store.get(key));
       if (!key) key = 'session-' + crypto.randomUUID().replace(/-/g, '');
       if (model) { if (!splitModel(model)) return send(res, 400, { error: '模型 ID 必须是 provider/model' }); patchMeta(key, m => { m.model = model; }); }
       if (body.workspace !== undefined) patchMeta(key, m => { if (body.workspace) m.workspace = path.resolve(body.workspace); else delete m.workspace; });
       fs.mkdirSync(UPLOADS, { recursive: true });
       const saved = [], blocks = [];
+      for (const ref of uploadedFiles) {
+        if (saved.length >= 20) break;
+        const resolved = resolveUploadedRef(ref, UPLOADS);
+        if (!resolved) return send(res, 400, { error: '附件引用无效或文件已不存在：' + String((ref && ref.name) || 'file') });
+        saved.push(resolved.path);
+        if (SDK_IMAGE.has(resolved.mime) && resolved.size <= 5e6) {
+          blocks.push({ type: 'image', data: fs.readFileSync(resolved.path).toString('base64'), mimeType: resolved.mime, name: safeName(resolved.name) });
+        }
+      }
       for (const f of files) {
+        if (saved.length >= 20) break;
         const buf = Buffer.from(String(f.b64 || ''), 'base64');
         const p = path.join(UPLOADS, Date.now() + '-' + crypto.randomBytes(2).toString('hex') + '-' + safeName(f.name));
         fs.writeFileSync(p, buf); saved.push(p);

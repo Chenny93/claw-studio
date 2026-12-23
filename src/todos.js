@@ -50,6 +50,7 @@ module.exports = function createTodoStore({ dataDir, newBackend }) {
     if (!cache) {
       try { cache = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { cache = {}; }
       if (!Array.isArray(cache.items)) cache.items = [];
+      if (!Array.isArray(cache.manual)) cache.manual = [];
       if (!cache.sessions || typeof cache.sessions !== 'object') cache.sessions = {};
     }
     return cache;
@@ -134,6 +135,29 @@ module.exports = function createTodoStore({ dataDir, newBackend }) {
           source: rec.source, doneAt: old && old.doneAt ? old.doneAt : null,
         });
       }
+      // Preserve manual items across scans (never overwritten by session extraction)
+      const byId = new Map(items.map(it => [it.id, it]));
+      for (const m of db.manual || []) {
+        const old = oldById.get(m.id);
+        const entry = {
+          id: m.id, text: m.text, norm: m.norm,
+          status: old ? old.status : (m.status === 'done' ? 'done' : 'open'),
+          firstSeenAt: m.firstSeenAt || Date.now(),
+          lastSeenAt: m.lastSeenAt || m.firstSeenAt || Date.now(),
+          occurrences: m.occurrences || 1,
+          sessionCount: m.sessionCount || 1,
+          source: m.source || { sessionKey: 'manual', title: 'Manual', ts: m.firstSeenAt || Date.now(), role: 'user' },
+          doneAt: old ? (old.doneAt || null) : (m.doneAt || null),
+          manual: true,
+        };
+        if (byId.has(m.id)) {
+          const idx = items.findIndex(x => x.id === m.id);
+          if (idx >= 0) items[idx] = Object.assign({}, items[idx], { manual: true, source: entry.source });
+        } else {
+          items.push(entry);
+          byId.set(m.id, entry);
+        }
+      }
       items.sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || (b.lastSeenAt || 0) - (a.lastSeenAt || 0));
       db.items = items;
       db.sessions = cacheMap;
@@ -159,11 +183,40 @@ module.exports = function createTodoStore({ dataDir, newBackend }) {
     it.doneAt = status === 'done' ? Date.now() : null;
     save(); return getState();
   }
+  function add(input) {
+    const raw = typeof input === 'string' ? input : (input && input.text);
+    const text = cleanText(raw);
+    if (!text) throw Error('待办内容不能为空');
+    if (text.length > 500) throw Error('待办内容过长（最多 500 字符）');
+    const norm = normalize(text);
+    if (!norm || norm.length < 2) throw Error('待办内容过短');
+    const db = load(), now = Date.now(), id = idFor(norm);
+    const src = input && typeof input === 'object' && input.source && typeof input.source === 'object'
+      ? { sessionKey: String(input.source.sessionKey || 'manual'), title: String(input.source.title || 'Manual'), ts: Number(input.source.ts) || now, role: String(input.source.role || 'user') }
+      : { sessionKey: 'manual', title: 'Manual', ts: now, role: 'user' };
+    let m = (db.manual || []).find(x => x.id === id);
+    if (!m) {
+      m = { id, text, norm, status: 'open', firstSeenAt: now, lastSeenAt: now, occurrences: 1, sessionCount: 1, source: src, doneAt: null, manual: true };
+      db.manual.push(m);
+    } else {
+      m.text = text; m.lastSeenAt = now; m.source = src;
+    }
+    let it = (db.items || []).find(x => x.id === id);
+    if (!it) {
+      it = Object.assign({}, m);
+      db.items.unshift(it);
+    } else {
+      it.text = text; it.lastSeenAt = now; it.manual = true; it.source = src;
+    }
+    db.items.sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || (b.lastSeenAt || 0) - (a.lastSeenAt || 0));
+    save(); return getState();
+  }
   function remove(id) {
     const db = load(); const before = (db.items || []).length;
     db.items = (db.items || []).filter(x => x.id !== id);
+    db.manual = (db.manual || []).filter(x => x.id !== id);
     if (db.items.length === before) throw Error('待办不存在');
     save(); return getState();
   }
-  return { getState, scan, setStatus, remove, _extractItems: extractItems };
+  return { getState, scan, add, setStatus, remove, _extractItems: extractItems };
 };

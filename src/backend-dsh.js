@@ -27,6 +27,23 @@ module.exports = function createDshBackend({ runtimeDir = platform.runtimeDir() 
       && fs.existsSync(path.join(dir, 'node_modules', 'tsx', 'dist', 'esm', 'index.mjs')));
   }
 
+  function packageVersionFor(file) {
+    try {
+      let dir = path.dirname(fs.realpathSync(file));
+      for (let i = 0; i < 8; i++) {
+        const pj = path.join(dir, 'package.json');
+        if (fs.existsSync(pj)) {
+          const j = JSON.parse(fs.readFileSync(pj, 'utf8'));
+          if (j && j.name === '@deepseek-ai/dsh' && j.version) return j.version;
+        }
+        const up = path.dirname(dir);
+        if (up === dir) break;
+        dir = up;
+      }
+    } catch {}
+    return null;
+  }
+
   function findDshSource() {
     if (validSource(process.env.DSH_SOURCE)) return path.resolve(process.env.DSH_SOURCE);
     const rt = path.join(runtimeDir, 'dsh');
@@ -79,6 +96,7 @@ module.exports = function createDshBackend({ runtimeDir = platform.runtimeDir() 
     const e = dshEnv();
     let pkgVer = null;
     if (src) { try { pkgVer = JSON.parse(fs.readFileSync(path.join(src, 'package.json'), 'utf8')).version; } catch {} }
+    if (!pkgVer && process.env.DSH_BIN) pkgVer = packageVersionFor(process.env.DSH_BIN);
     return {
       installed: available(),
       state: available() ? 'ready' : 'not-installed',

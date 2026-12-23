@@ -30,7 +30,7 @@ mkdir -p "$STUDIO" "$RUNTIME/bin" "$RUNTIME/state" "$DATA" "$RUNTIME/logs"
 
 if [ "$REPO_DIR" != "$STUDIO" ]; then
   log "copying Claw Studio source -> $STUDIO"
-  for item in src docs deploy skills README.md LICENSE; do
+  for item in src docs deploy README.md LICENSE; do
     if [ -e "$REPO_DIR/$item" ]; then cp -a "$REPO_DIR/$item" "$STUDIO/"; fi
   done
 fi
@@ -41,8 +41,6 @@ log "setting ownership and permissions"
 chown -R "$CLAW_USER:$CLAW_USER" "$STUDIO" "$RUNTIME" "$DATA"
 [ -f "$RUNTIME/state/.env" ] && chmod 600 "$RUNTIME/state/.env"
 chmod 750 "$RUNTIME/state" "$DATA"
-chmod -R go-w "$STUDIO" "$RUNTIME/state" "$DATA"
-for d in "$RUNTIME/state/credentials" "$RUNTIME/state/client" "$RUNTIME/state/control"; do [ -d "$d" ] && chmod 700 "$d"; done
 
 UNIT_DIR="/home/$CLAW_USER/.config/systemd/user"
 mkdir -p "$UNIT_DIR"

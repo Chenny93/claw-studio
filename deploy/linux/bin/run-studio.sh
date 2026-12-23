@@ -21,7 +21,6 @@ export CLAW_STUDIO_DATA_DIR="$DATA"
 export CLAW_STUDIO_PORT="${CLAW_STUDIO_PORT:-28900}"
 export CS_PORT="$CLAW_STUDIO_PORT"
 export CS_OPENCLAW_PORT="${CS_OPENCLAW_PORT:-28816}"
-if [ -z "${DSH_BIN:-}" ] && [ -f "$R/dsh-pkg/node_modules/@deepseek-ai/dsh/lib/bin.js" ]; then export DSH_BIN="$R/dsh-pkg/node_modules/@deepseek-ai/dsh/lib/bin.js"; fi
 unset CLAW_GW_PORT || true
 export PATH="$R/node/bin:$R/node:$PATH"
 

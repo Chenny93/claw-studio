@@ -7,6 +7,17 @@
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 
 const GEN_RE = /^session(?:\.v(\d+))?\.jsonl(\.zstd)?$/;
+const IMG_EXT_RE = /\.(png|jpe?g|gif|webp|bmp)$/i;
+const ABS_PATH_RE = /^(?:\/|[A-Za-z]:[\\/])/;
+function splitAttached(t) {
+  const i = t.indexOf('[Attached files]');
+  if (i < 0) return { text: t, files: [] };
+  const files = t.slice(i + 16).split('\n').map(s => s.trim()).filter(s => ABS_PATH_RE.test(s));
+  return { text: t.slice(0, i).trim(), files };
+}
+function fileSizeOrNull(p) {
+  try { const st = fs.statSync(p); return st.isFile() ? st.size : null; } catch { return null; }
+}
 
 function pickGeneration(names) {
   let best = null;
@@ -110,8 +121,10 @@ function toTranscript(events, { attachmentUrl } = {}) {
     if (e.type === 'user/message') {
       if (!isHumanUser(d)) continue;
       flush(e.time); run = null;
-      const text = textOf(d.content), imgs = images(d.content);
-      if (text.trim() || imgs.length) out.push({ role: 'user', text, images: imgs, files: [], ts: e.time, seq: e.seq });
+      const rawText = textOf(d.content), imgs = images(d.content);
+      const sa = splitAttached(rawText);
+      const files = sa.files.filter(p => !IMG_EXT_RE.test(p)).map(p => ({ path: p, name: path.basename(p.replace(/\\/g, '/')), size: fileSizeOrNull(p) }));
+      if (sa.text.trim() || imgs.length || files.length) out.push({ role: 'user', text: sa.text, images: imgs, files, ts: e.time, seq: e.seq });
     } else if (e.type === 'tool/call') {
       const t = { id: d.callId, name: d.name, args: clip(d.arguments || '', 1500), ts: e.time };
       if (!byId[d.callId]) { tools.push(t); byId[d.callId] = t; }

@@ -152,3 +152,51 @@ test('ask_user questions: pending list, event normalization, resolve and cancel'
   mod.listeners.forEach(fn=>fn({event:'question.resolved',payload:{id:'q1',status:'answered',sessionKey:'agent:main:one',questions:[],answers:{answers:{}}}}));
   assert.deepEqual(events.map(e=>[e.event,e.payload.id]),[['question.requested','q1'],['question.resolved','q1']]);
 });
+
+
+test('non-image attachment transcript includes real file size on Linux', async (t) => {
+  const rt = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-new-att-'));
+  t.after(() => fs.rmSync(rt, { recursive: true, force: true }));
+  const upDir = path.join(rt, 'state', 'claw-studio', 'uploads');
+  fs.mkdirSync(upDir, { recursive: true });
+  const zipPath = path.join(upDir, 'test.zip');
+  fs.writeFileSync(zipPath, Buffer.from('PK\x03\x04zipdata'));
+  const missingPath = path.join(upDir, 'gone.zip');
+  const connFile = path.join(rt, 'connector', 'gw-new.mjs');
+  fs.mkdirSync(path.dirname(connFile), { recursive: true });
+  fs.writeFileSync(connFile, `export const createNewGateway = () => ({ connect: async () => ({ server: { version: '2026.12.17' } }), on: () => () => {}, state: { status: 'ready' }, call: async (m) => m === 'chat.history' ? ({ messages: [{ role: 'user', timestamp: 1, content: [{ type: 'text', text: 'check zip\\n\\n[Attached files]\\n${zipPath.replace(/\\/g, '\\\\')}\\n${missingPath.replace(/\\/g, '\\\\')}' }] }] }) : ({}) });`);
+  const backend = create({ runtimeDir: rt, port: 0 });
+  const rows = await backend.transcript('agent:main:test-zip');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].text, 'check zip');
+  assert.equal(rows[0].files.length, 2);
+  assert.deepEqual(rows[0].files[0], { path: zipPath, name: 'test.zip', size: 11 });
+  assert.deepEqual(rows[0].files[1], { path: missingPath, name: 'gone.zip', size: null });
+});
+
+test('v2026.12.17 UI sync: forwards lifecycle.fallback and chat errorDetail/rateLimitResetAt in finalOnly mode', async t => {
+  const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-v1217-'));
+  t.after(() => fs.rmSync(runtimeDir, { force: true, recursive: true }));
+  const file = path.join(runtimeDir, 'connector', 'gw-new.mjs');
+  fs.mkdirSync(path.dirname(file));
+  fs.writeFileSync(file, `export const listeners = []; export const createNewGateway = () => ({ connect: async () => ({ server: { version: '2026.12.17' } }), on: fn => { listeners.push(fn); return () => {}; }, call: async () => ({}), state: { status: 'ready' } });`);
+  const { pathToFileURL } = require('node:url');
+  const mod = await import(pathToFileURL(file).href);
+  const backend = create({ runtimeDir });
+  const seen = [];
+  const off = await backend.subscribe('agent:main:test-fb', o => seen.push(o), true, false);
+  const emit = e => mod.listeners.forEach(fn => fn(e));
+  emit({ event: 'agent', payload: { runId: 'r1', sessionKey: 'agent:main:test-fb', stream: 'lifecycle', data: { phase: 'fallback', selectedProvider: 'google-vertex', selectedModel: 'gemini-helium', activeProvider: 'deepseek', activeModel: 'deepseek-flash', reason: 'rate_limit', reasonSummary: '429 quota' } } });
+  emit({ event: 'agent', payload: { runId: 'r1', sessionKey: 'agent:main:test-fb', stream: 'lifecycle', data: { phase: 'fallback_cleared', previousActiveModel: 'deepseek-flash' } } });
+  emit({ event: 'chat', payload: { runId: 'r2', sessionKey: 'agent:main:test-fb', state: 'error', errorMessage: 'Rate limit', errorKind: 'rate_limit', stopReason: 'error', errorDetail: { provider: 'google-vertex', failoverReason: 'rate_limit', rateLimitResetAt: 1999999999000 } } });
+  off();
+  assert.equal(seen.length, 3);
+  assert.equal(seen[0].event, 'lifecycle.fallback');
+  assert.equal(seen[0].payload.data.activeModel, 'deepseek-flash');
+  assert.equal(seen[1].event, 'lifecycle.fallback');
+  assert.equal(seen[1].payload.data.phase, 'fallback_cleared');
+  assert.equal(seen[2].event, 'chat');
+  assert.equal(seen[2].payload.errorDetail.rateLimitResetAt, 1999999999000);
+  assert.equal(seen[2].payload.errorKind, 'rate_limit');
+  assert.equal(seen[2].payload.stopReason, 'error');
+});
