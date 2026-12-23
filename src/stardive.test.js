@@ -1,0 +1,118 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const createStarDive = require('./stardive');
+
+test('status-first never screenshots and foreground mode is locked by default', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-lock-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const sd = createStarDive({ dataDir: dir, newBackend: null });
+  const st = await sd.status();
+  assert.equal(st.settings.mode, 'dry-run');
+  assert.equal(st.settings.foregroundConsent, false);
+  assert.equal(st.hasSnapshot, false);
+  await assert.rejects(() => sd.updateSettings({ mode: 'foreground' }), /前台模式默认锁定/);
+  const st2 = await sd.updateSettings({ foregroundConsent: true, mode: 'foreground' });
+  assert.equal(st2.settings.mode, 'foreground');
+  const st3 = await sd.updateSettings({ foregroundConsent: false });
+  assert.equal(st3.settings.mode, 'dry-run');
+});
+
+test('mode safety gates block mutating/coordinate ops outside permitted modes', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-gate-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const sd = createStarDive({ dataDir: dir, newBackend: null });
+  assert.throws(() => sd._validateStepsForMode('guide', [{ op: 'click', label: 'OK' }]), /禁止执行/);
+  assert.throws(() => sd._validateStepsForMode('dry-run', [{ op: 'fill', label: 'Q', value: 'x' }]), /禁止执行/);
+  assert.throws(() => sd._validateStepsForMode('background', [{ op: 'clickAt', x: 10, y: 20 }]), /拒绝前台\/坐标操作/);
+  assert.throws(() => sd._validateStepsForMode('background', [{ op: 'click', label: 'OK', desktop: true }]), /拒绝全屏\/桌面级操作/);
+  assert.doesNotThrow(() => sd._validateStepsForMode('background', [{ op: 'fill', label: '搜索', value: '杭州' }, { op: 'click', label: '搜索' }]));
+  assert.doesNotThrow(() => sd._validateStepsForMode('foreground', [{ op: 'clickAt', x: 10, y: 20 }, { op: 'key', key: 'Enter' }]));
+});
+
+test('redaction strips typed text and values before saving history', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-red-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const sd = createStarDive({ dataDir: dir, newBackend: null });
+  const f = sd._redactStep({ op: 'fill', label: 'Password', value: 'super-secret-123' });
+  assert.equal(f.value, undefined);
+  assert.match(f.valuePreview, /已隐藏输入/);
+  const ty = sd._redactStep({ op: 'type', text: 'sk-1234567890' });
+  assert.equal(ty.text, undefined);
+  assert.match(ty.textPreview, /已隐藏输入/);
+});
+
+test('offline FixtureApp flow supports guide, background approval, execution, stop, and history', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-fx-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const sd = createStarDive({ dataDir: dir, newBackend: null });
+  await sd.updateSettings({ useMock: true, model: 'local-fixture', mode: 'guide' });
+
+  // Guide: never produces mutating steps, produces bounding box annotations
+  const g = await sd.plan({ instruction: '搜索框在哪儿，不要点击', useLocalFixturePlanner: true });
+  assert.equal(g.awaitingApproval, false);
+  assert.equal(g.entry.status, 'guided');
+  assert.equal(g.entry.steps.length, 0);
+  assert.ok(g.entry.annotations.length >= 1);
+
+  // Background: executes directly without blocking approval card
+  await sd.updateSettings({ mode: 'background' });
+  const p = await sd.plan({ instruction: '筛选杭州并打开第二张', useLocalFixturePlanner: true });
+  assert.equal(p.awaitingApproval, false);
+  assert.equal(p.entry.status, 'done');
+  assert.equal(p.entry.receipts.length, 2);
+  assert.match(p.entry.receipts[1].detail, /西湖日落/);
+
+  // Second action also executes directly; stop when idle returns stopped=false
+  const p2 = await sd.plan({ instruction: '打开我的收藏', useLocalFixturePlanner: true });
+  assert.equal(p2.awaitingApproval, false);
+  assert.equal(p2.entry.status, 'done');
+  const stopRes = await sd.stop();
+  assert.equal(stopRes.stopped, false);
+  const hist = sd.getHistory({ q: '收藏' });
+  assert.equal(hist.items[0].status, 'done');
+});
+
+test('connects to live cua-flow HTTP mock for Windows windows/observe/screenshot', async (t) => {
+  const calls = [];
+  const srv = http.createServer((req, res) => {
+    if (req.url === '/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: true, platform: 'win32' }));
+    }
+    if (req.method !== 'POST' || req.url !== '/command') {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'not-found' }));
+    }
+    const ch = [];
+    req.on('data', d => ch.push(d));
+    req.on('end', () => {
+      const b = JSON.parse(Buffer.concat(ch).toString('utf8'));
+      calls.push(b);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (b.op === 'windows') return res.end(JSON.stringify({ ok: true, windows: [{ pid: 100, window_id: 200, app_name: 'Notepad', title: 'notes.txt' }] }));
+      if (b.op === 'observe') return res.end(JSON.stringify({ ok: true, snapshotId: 's1', count: 1, elements: [{ role: 'textfield', label: 'Editor', value: '', actions: ['set_value'], frame: { x: 10, y: 20, width: 300, height: 200 } }] }));
+      if (b.op === 'screenshot') return res.end(JSON.stringify({ ok: true, mimeType: 'image/png', imageBase64: 'iVBORw0KGgo=' }));
+      res.end(JSON.stringify({ ok: true }));
+    });
+  });
+  await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-cua-'));
+  t.after(async () => { await new Promise(ok => srv.close(ok)); fs.rmSync(dir, { recursive: true, force: true }); });
+  const sd = createStarDive({ dataDir: dir, newBackend: null });
+  const port = srv.address().port;
+  const st = await sd.updateSettings({ cuaUrl: 'http://127.0.0.1:' + port, useMock: false });
+  assert.equal(st.cua.online, true);
+  assert.equal(st.cua.platform, 'win32');
+  const wins = await sd.listWindows();
+  assert.equal(wins.windows.length, 1);
+  await sd.updateSettings({ target: wins.windows[0] });
+  const obs = await sd.observe({ includeScreenshot: true });
+  assert.equal(obs.isMock, false);
+  assert.equal(obs.count, 1);
+  assert.ok(obs.imageDataUrl.startsWith('data:image/png;base64,'));
+  assert.ok(calls.some(c => c.op === 'screenshot' && c.pid === 100 && c.window_id === 200));
+});

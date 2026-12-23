@@ -635,6 +635,9 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 #teamMainLog .tdisc-bar button{height:30px;padding:0 10px;border:1px solid var(--bd);border-radius:8px;background:var(--elev);color:var(--fg);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
 #teamMainLog .tdisc-bar button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}
 #teamMainLog .tdisc-bar button:disabled{opacity:.55;cursor:not-allowed}
+.tstop-btn{margin-left:auto;height:24px;padding:0 9px;border:1px solid var(--bd);border-radius:8px;background:var(--panel);color:var(--fg2);font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.tstop-btn:hover:not(:disabled){border-color:var(--bad);color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,transparent)}
+.tstop-btn:disabled{opacity:.55;cursor:not-allowed}
 #teamModeBar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--mut);padding:2px 2px 0}
 #teamModeBar .tmode-pill{height:24px;padding:0 9px;border:1px solid var(--bd);border-radius:999px;background:var(--panel);color:var(--fg2);font:inherit;font-size:11.5px;cursor:pointer}
 #teamModeBar .tmode-pill.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc);font-weight:600}
@@ -835,6 +838,64 @@ body:not(.be-new) #sideChatBtn,body:not(.be-new) .ops [data-op="side"]{display:n
 #sideChatBtn .sc-ico,.sc-ico{color:var(--acc);font-weight:700}
 #selAskBtn:hover .sc-ico{color:var(--accfg)}
 @media(max-width:720px){#teamchatbtn,#sideChatBtn{padding:6px 7px;font-size:11px}}
+
+/* StarDive v0.7.0 Console (official sRGB palette) */
+#stardiveSide{margin:4px 14px 0;height:34px;text-align:left;border:1px solid var(--bd);background:var(--panel);color:var(--fg);border-radius:9px;font:inherit;font-size:12px;padding:0 10px;cursor:pointer;display:flex;align-items:center;gap:7px}
+#stardiveSide:hover{background:var(--hov);border-color:#006781}
+#stardiveDot{margin-left:auto;width:8px;height:8px;border-radius:50%;background:#945700;flex-shrink:0}
+#stardiveDot.on{background:#146A50}
+#stardiveDot.mock{background:#006781}
+#sdModal{--sd-bg:#F2F1ED;--sd-surface:#FCFBF8;--sd-soft:#E1F6FB;--sd-fg:#171C1F;--sd-fg2:#50595D;--sd-mut:#62696C;--sd-pri:#005D78;--sd-link:#006781;--sd-ok:#146A50;--sd-warn:#945700;--sd-bad:#B62D40;--sd-bd:#E4E3DF}
+[data-theme="dark"] #sdModal{--sd-bg:#15191C;--sd-surface:#1D2225;--sd-soft:#123D49;--sd-fg:#F6F7F5;--sd-fg2:#C6CCCE;--sd-mut:#A5AFB2;--sd-pri:#007994;--sd-link:#65D8FF;--sd-ok:#88D4B5;--sd-warn:#FFC56D;--sd-bad:#FF8D9C;--sd-bd:#3D3D3C}
+#sdModal .sd-card{width:min(1180px,96vw);height:min(90vh,860px);display:flex;flex-direction:column;background:var(--sd-bg);color:var(--sd-fg);border:1px solid var(--sd-bd);border-radius:20px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.35)}
+.sd-hdr{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--sd-surface);border-bottom:1px solid var(--sd-bd);flex-wrap:wrap}
+.sd-brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;letter-spacing:-.01em}
+.sd-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid var(--sd-bd);background:var(--sd-surface);color:var(--sd-fg2)}
+.sd-pill.ok{border-color:var(--sd-ok);color:var(--sd-ok);background:color-mix(in srgb,var(--sd-ok) 12%,transparent)}
+.sd-pill.warn{border-color:var(--sd-warn);color:var(--sd-warn);background:color-mix(in srgb,var(--sd-warn) 12%,transparent)}
+.sd-pill.bad{border-color:var(--sd-bad);color:var(--sd-bad);background:color-mix(in srgb,var(--sd-bad) 12%,transparent)}
+.sd-pill.soft{border-color:var(--sd-link);color:var(--sd-link);background:var(--sd-soft)}
+.sd-tabs{display:flex;gap:4px;margin-left:auto}
+.sd-tab{height:30px;padding:0 11px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--sd-fg2);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.sd-tab:hover{background:var(--sd-soft);color:var(--sd-fg)}
+.sd-tab.on{background:var(--sd-soft);border-color:var(--sd-link);color:var(--sd-link)}
+.sd-btn{height:32px;padding:0 12px;border:1px solid var(--sd-bd);border-radius:9px;background:var(--sd-surface);color:var(--sd-fg);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.sd-btn:hover:not(:disabled){border-color:var(--sd-link);color:var(--sd-link)}
+.sd-btn.pri{background:var(--sd-pri);border-color:var(--sd-pri);color:#fff}
+.sd-btn.pri:hover:not(:disabled){filter:brightness(1.08);color:#fff}
+.sd-btn.bad{background:var(--sd-bad);border-color:var(--sd-bad);color:#fff}
+.sd-btn.bad:hover:not(:disabled){filter:brightness(1.08);color:#fff}
+.sd-btn:disabled{opacity:.5;cursor:not-allowed}
+.sd-body{flex:1;min-height:0;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.sd-pane{display:none;flex:1;min-height:0;flex-direction:column;gap:12px}
+.sd-pane.on{display:flex}
+.sd-stage-wrap{flex:1;min-height:260px;position:relative;display:grid;place-items:center;background:var(--sd-surface);border:1px solid var(--sd-bd);border-radius:14px;overflow:hidden}
+.sd-canvas{position:relative;display:inline-block;max-width:100%;max-height:100%}
+.sd-canvas img{display:block;max-width:100%;max-height:50vh;width:auto;height:auto;border-radius:8px}
+.sd-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:auto}
+.sd-toolbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px}
+.sd-island{background:var(--sd-surface);border:1px solid var(--sd-bd);border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.sd-input-row{display:flex;gap:8px;align-items:center}
+.sd-input-row input{flex:1;height:40px;border:1px solid var(--sd-bd);border-radius:12px;background:var(--sd-bg);color:var(--sd-fg);padding:0 12px;font:inherit;font-size:14px;outline:none}
+.sd-input-row input:focus{border-color:var(--sd-link)}
+.sd-mic.on{background:var(--sd-ok);border-color:var(--sd-ok);color:#fff}
+.sd-modes{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sd-mode{height:30px;padding:0 11px;border:1px solid var(--sd-bd);border-radius:9px;background:var(--sd-bg);color:var(--sd-fg2);font:inherit;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.sd-mode.on{background:var(--sd-soft);border-color:var(--sd-link);color:var(--sd-link)}
+.sd-mode.warn.on{background:color-mix(in srgb,var(--sd-warn) 16%,transparent);border-color:var(--sd-warn);color:var(--sd-warn)}
+.sd-approve{background:var(--sd-surface);border:2px solid var(--sd-warn);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.sd-approve h4{margin:0;font-size:14px;color:var(--sd-warn)}
+.sd-step-list{display:flex;flex-direction:column;gap:5px;max-height:150px;overflow:auto}
+.sd-step{display:flex;gap:8px;align-items:center;padding:5px 8px;border:1px solid var(--sd-bd);border-radius:8px;background:var(--sd-bg);font-size:12px}
+.sd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:10px}
+.sd-box{background:var(--sd-surface);border:1px solid var(--sd-bd);border-radius:14px;padding:12px 14px;min-width:0;overflow:hidden}
+.sd-box h4{margin:0 0 8px;font-size:13.5px}
+.sd-win{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--sd-bd);border-radius:10px;background:var(--sd-bg);cursor:pointer;margin-top:6px;font-size:12.5px}
+.sd-win.on{border-color:var(--sd-link);background:var(--sd-soft)}
+.sd-win:hover{border-color:var(--sd-link)}
+.sd-hist-item{border:1px solid var(--sd-bd);border-radius:12px;padding:10px 12px;background:var(--sd-surface);margin-bottom:8px}
+.sd-code{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;background:var(--sd-bg);border:1px solid var(--sd-bd);border-radius:8px;padding:8px 10px;white-space:pre-wrap;word-break:break-all}
+
 </style></head><body>
 <button id="mmenubtn" type="button" aria-label="打开会话列表" title="会话列表">☰</button>
 <div id="sideoverlay"></div>
@@ -848,6 +909,7 @@ body:not(.be-new) #sideChatBtn,body:not(.be-new) .ops [data-op="side"]{display:n
   <button id="teamChatSide" hidden title="打开 GenTeam 团队群聊">💬 GenTeam 团队群聊</button>
   <button id="todoSide" hidden title="跨会话待办清单">✅ 待办清单 <span id="todoSideN"></span></button>
   <button id="xpicksSide" title="X Curated Picks 痛点精选看板">🐦 X 精选 <span id="xpicksSideN"></span></button>
+  <button id="stardiveSide" title="StarDive · 远程 Windows 控屏与语音控制台"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5C6.8 4.8 12.8 3.2 17.5 5.5C15.6 5.6 13.8 6.4 12.5 7.8C10.5 6.9 7.9 7.4 6.5 9.5Z" fill="#006781"/><path d="M19.5 14.5C17.2 19.2 11.2 20.8 6.5 18.5C8.4 18.4 10.2 17.6 11.5 16.2C13.5 17.1 16.1 16.6 17.5 14.5Z" fill="#005D78"/><circle cx="12" cy="12" r="2.6" fill="#48DAF5"/></svg><span>StarDive</span><span id="stardiveDot"></span></button>
   <div id="filters"><button data-f="all" class="on">全部</button><button data-f="chat">对话</button><button data-f="archive" hidden>归档</button><button data-f="pinned">置顶</button><button data-f="unnamed">未命名</button><button data-f="cron">定时</button><button data-f="sub">子任务</button><button id="batchbtn" hidden type="button" title="批量选择会话">☑ 批量</button></div>
   <div id="batchbar" hidden><span id="batchCount">已选 0</span><button data-ba="archive">归档</button><button data-ba="unarchive">取消归档</button><button data-ba="delete">删除</button><button id="batchOff">退出</button></div>
   <select id="groupSel" hidden title="按分组筛选"></select>
@@ -1037,6 +1099,145 @@ body:not(.be-new) #sideChatBtn,body:not(.be-new) .ops [data-op="side"]{display:n
     <div class="jobs" id="xpList" style="max-height:58vh;overflow:auto"><div class="hint">加载中…</div></div>
   </div>
 </div></div>
+
+<div class="modal" id="sdModal"><div class="sd-card">
+  <div class="sd-hdr">
+    <div class="sd-brand"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5C6.8 4.8 12.8 3.2 17.5 5.5C15.6 5.6 13.8 6.4 12.5 7.8C10.5 6.9 7.9 7.4 6.5 9.5Z" fill="#006781"/><path d="M19.5 14.5C17.2 19.2 11.2 20.8 6.5 18.5C8.4 18.4 10.2 17.6 11.5 16.2C13.5 17.1 16.1 16.6 17.5 14.5Z" fill="#005D78"/><circle cx="12" cy="12" r="2.6" fill="#48DAF5"/></svg><span>StarDive</span></div>
+    <span class="sd-pill warn" id="sdConnPill">未连接 Windows</span>
+    <span class="sd-pill soft" id="sdTargetPill">整个 Windows 桌面</span>
+    <span class="sd-pill" id="sdModelPill">auto</span>
+    <div class="sd-tabs">
+      <button type="button" class="sd-tab on" data-sd-tab="stage">工作台</button>
+      <button type="button" class="sd-tab" data-sd-tab="scope">窗口与共享</button>
+      <button type="button" class="sd-tab" data-sd-tab="history">任务记录</button>
+      <button type="button" class="sd-tab" data-sd-tab="settings">模型与语音</button>
+    </div>
+    <button type="button" class="sd-btn bad" id="sdStopBtn" title="停止当前任务（或连按两次 Esc）">■ 停止</button>
+    <button type="button" class="sd-btn" id="sdCloseBtn" title="关闭">✕</button>
+  </div>
+  <div class="sd-body">
+    <div class="sd-pane on" data-sd-pane="stage">
+      <div class="sd-toolbar">
+        <button type="button" class="sd-btn" id="sdObsBtn">📷 刷新画面</button>
+        <button type="button" class="sd-btn" id="sdToggleBoxesBtn">▢ 显示控件框</button>
+        <button type="button" class="sd-btn" id="sdCopyAnnBtn">⧉ 复制标注说明</button>
+        <button type="button" class="sd-btn" id="sdClearAnnBtn">清空标注</button>
+        <button type="button" class="sd-btn" id="sdMockToggleBtn">🧪 切换离线模拟</button>
+        <span style="margin-left:auto;color:var(--sd-mut);font-size:11.5px" id="sdSnapMeta">尚未采集画面（连按两次 Esc 可急停）</span>
+      </div>
+      <div id="sdApproveBox" class="sd-approve" style="display:none"></div>
+      <div class="sd-stage-wrap">
+        <div id="sdStageEmpty" style="text-align:center;padding:24px;color:var(--sd-fg2)">
+          <div style="font-size:15px;font-weight:700;margin-bottom:6px">选择 Windows 窗口，或先用「离线模拟演示」体验</div>
+          <div style="font-size:12.5px;margin-bottom:12px">先用「指导 / 预演」看懂位置和步骤；需要自动操作时再切「后台 / 前台」并逐次确认。</div>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+            <button type="button" class="sd-btn pri" id="sdQuickMockBtn">🧪 开启离线模拟相册</button>
+            <button type="button" class="sd-btn" id="sdQuickScopeBtn">🪟 去连接 Windows 窗口</button>
+          </div>
+        </div>
+        <div class="sd-canvas" id="sdCanvas" style="display:none">
+          <img id="sdImg" alt="共享画面">
+          <svg id="sdOverlay" class="sd-overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+      </div>
+      <div id="sdReceipt" style="font-size:12.5px;color:var(--sd-fg2);background:var(--sd-surface);border:1px solid var(--sd-bd);border-radius:10px;padding:8px 12px;display:none"></div>
+      <div class="sd-island">
+        <div class="sd-input-row">
+          <input id="sdInput" placeholder="输入或说出指令，例如：「搜索框在哪儿，不要点击」或「筛选杭州并打开第二张」">
+          <button type="button" class="sd-btn sd-mic" id="sdMicBtn" title="开启 Vertex Gemini Live 实时语音（原生中英混说、持续聆听直连交互；再点或连按两次 Esc 停止）">🎤 Live</button>
+          <button type="button" class="sd-btn pri" id="sdSendBtn">↑ 执行</button>
+        </div>
+        <div class="sd-modes" id="sdModeRail">
+          <button type="button" class="sd-mode" data-sd-mode="dry-run" title="仅展示计划，不发送键鼠操作">◎ 预演</button>
+          <button type="button" class="sd-mode" data-sd-mode="guide" title="只指出并标注控件位置，绝不点击">⌖ 指导</button>
+          <button type="button" class="sd-mode" data-sd-mode="background" title="仅对已绑定窗口执行后台 UIA 操作，不抢鼠标">⊞ 后台</button>
+          <button type="button" class="sd-mode warn" data-sd-mode="foreground" title="使用真实键鼠控制前台窗口，需显式授权">🔒 前台</button>
+          <span style="margin-left:auto;font-size:11.5px;color:var(--sd-mut)" id="sdModeDesc">默认预演：只规划不操作真机</span>
+        </div>
+      </div>
+    </div>
+    <div class="sd-pane" data-sd-pane="scope">
+      <div class="sd-grid">
+        <div class="sd-box">
+          <h4>Windows 远程连接（cua-flow）</h4>
+          <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap">
+            <input id="sdCuaUrl" style="flex:1 1 180px;min-width:0;height:32px;border:1px solid var(--sd-bd);border-radius:8px;background:var(--sd-bg);color:var(--sd-fg);padding:0 8px;font:inherit;font-size:12.5px" placeholder="http://127.0.0.1:28992">
+            <button type="button" class="sd-btn pri" id="sdSaveCuaBtn" style="flex-shrink:0">保存并检测</button>
+          </div>
+          <div id="sdCuaStatus" style="font-size:12px;color:var(--sd-fg2);margin-bottom:8px">检测中…</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="sd-btn" id="sdRefreshWinBtn">🔄 刷新窗口列表</button>
+            <button type="button" class="sd-btn" id="sdScopeMockBtn">🧪 离线模拟演示</button>
+          </div>
+        </div>
+        <div class="sd-box">
+          <h4>权限与安全边界</h4>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:8px;cursor:pointer">
+            <input type="checkbox" id="sdFgConsent"> 允许前台真实键鼠控制（点击 / 输入 / 滚动）
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:8px;cursor:pointer">
+            <input type="checkbox" id="sdShareConsent"> 我已知晓共享画面与控件文字会发送给所选模型
+          </label>
+          <div style="font-size:11.5px;color:var(--sd-mut)">默认共享整个 Windows 桌面（不限单窗口，前台模式可全局点击/快捷键/切换任意窗口）；连按两次 Esc 可随时急停。</div>
+        </div>
+      </div>
+      <div class="sd-box" style="flex:1;min-height:140px;overflow:auto">
+        <h4>共享范围（默认整个 Windows 桌面，也可手动锁定单个窗口）</h4>
+        <div id="sdWinList"><div style="font-size:12px;color:var(--sd-mut)">点击「刷新窗口列表」获取远程 Windows 窗口，或开启「离线模拟演示」。</div></div>
+      </div>
+      <div class="sd-box">
+        <h4>Windows 连接指引（cua-flow 反向隧道）</h4>
+        <div id="sdSetupGuide" style="font-size:12px;color:var(--sd-fg2)">加载中…</div>
+      </div>
+    </div>
+    <div class="sd-pane" data-sd-pane="history">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <input id="sdHistQ" placeholder="搜索指令、结果、窗口或模型…" style="flex:1;min-width:200px;height:34px;border:1px solid var(--sd-bd);border-radius:9px;background:var(--sd-surface);color:var(--sd-fg);padding:0 10px;font:inherit;font-size:13px">
+        <select id="sdHistMode" style="height:34px;border:1px solid var(--sd-bd);border-radius:9px;background:var(--sd-surface);color:var(--sd-fg);padding:0 8px;font:inherit;font-size:12.5px">
+          <option value="all">全部模式</option>
+          <option value="dry-run">预演</option>
+          <option value="guide">指导</option>
+          <option value="background">后台</option>
+          <option value="foreground">前台</option>
+        </select>
+        <button type="button" class="sd-btn" id="sdHistRefresh">🔄 刷新</button>
+        <button type="button" class="sd-btn" id="sdHistClear">清空记录</button>
+      </div>
+      <div id="sdHistList" style="flex:1;overflow:auto"><div style="font-size:12px;color:var(--sd-mut)">暂无记录</div></div>
+    </div>
+    <div class="sd-pane" data-sd-pane="settings">
+      <div class="sd-grid">
+        <div class="sd-box">
+          <h4>规划模型（复用 Claw Studio 网关，无需锐识账号）</h4>
+          <select id="sdModelSel" style="width:100%;height:34px;border:1px solid var(--sd-bd);border-radius:9px;background:var(--sd-bg);color:var(--sd-fg);padding:0 8px;font:inherit;font-size:12.5px;margin-bottom:8px">
+            <option value="auto">auto（网关默认）</option>
+            <option value="local-fixture">local-fixture（离线演示零 Token）</option>
+          </select>
+          <div style="font-size:11.5px;color:var(--sd-mut)">使用你在 OpenClaw 网关中已配置的模型（如 Gemini Helium / DeepSeek 等），无需额外登录锐识。</div>
+        </div>
+        <div class="sd-box">
+          <h4>实时语音（Vertex Gemini Live · 原生中英混说）</h4>
+          <div id="sdLiveInfo" style="font-size:12px;color:var(--sd-fg2);margin-bottom:8px">检测 Vertex Live 状态中…</div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:8px;cursor:pointer">
+            <input type="checkbox" id="sdVoiceAutoSend" checked> 听到指令后自动触发 StarDive 交互（免点发送）
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:8px;cursor:pointer">
+            <input type="checkbox" id="sdVoiceSpeakReplies"> 播放 Gemini 语音回复（外放可能回声，建议戴耳机再开）
+          </label>
+          <div style="font-size:11.5px;color:var(--sd-mut)">已移除浏览器 Web Speech API。点「🎤 Live」直接把 16kHz PCM 音频流送到 Gemini Live，原生支持中文/英文/中英混说持续聆听；后台/前台模式规划后直接执行，可随时点「■ 停止」或连按两次 Esc 中断。</div>
+        </div>
+      </div>
+      <div class="sd-box">
+        <h4>关于与开源致谢</h4>
+        <div style="font-size:12.5px;line-height:1.6;color:var(--sd-fg2)">
+          本模块为 Claw Studio 原创实现（Linux 服务端 + 远程 Windows <code>cua-flow</code> 控屏），视觉色板与四模式安全模型参考公开的 <a href="https://github.com/starixs/StarDive" target="_blank" rel="noopener">starixs/StarDive</a> 设计规范 v0.7.0 及上游 <a href="https://github.com/walidboulanouar/freefall" target="_blank" rel="noopener">Freefall</a>（MIT）。<br>
+          快捷键：在 StarDive 面板内 <strong>连按两次 Esc</strong> 立即停止当前任务并关麦。键入类历史步骤自动脱敏隐藏原文。
+        </div>
+      </div>
+    </div>
+  </div>
+</div></div>
+
 <div class="modal" id="todom"><div class="card">
   <div class="mh"><h3>✅ 跨会话待办清单</h3><button class="ib" id="todoRefresh" title="重新扫描所有会话">🔄</button><button class="ib" id="todoclose">✕</button></div>
   <div class="mb">
@@ -3559,9 +3760,9 @@ function teamPipelineHtml(r){
   const discWaves=[...new Set(discs.map(t=>t.discussRound||1))].sort((a,b)=>a-b);
   const discDone=discs.filter(t=>t.status==='done').length,discRun=discs.filter(t=>t.status==='running').length;
   const totalSteps=mode==='chat'?2:(mode==='discuss'?4:3);
-  const tone=p.stage==='done'?'ok':p.stage==='failed'?'err':'run';
+  const tone=p.stage==='done'?'ok':p.stage==='failed'?'err':p.stage==='cancelled'?'off':'run';
   const stageIdx=p.stage==='solutions'?1:(p.stage==='discuss'?2:(p.stage==='review'?(mode==='discuss'?3:2):(p.stage==='summary'?(mode==='discuss'?4:3):totalSteps)));
-  const label=p.stage==='done'?'流程完成':p.stage==='failed'?'流程失败':('阶段 '+stageIdx+'/'+totalSteps);
+  const label=p.stage==='done'?'流程完成':p.stage==='failed'?'流程失败':p.stage==='cancelled'?'已停止':('阶段 '+stageIdx+'/'+totalSteps);
   const modeTag=mode==='chat'?'自由互聊':(mode==='discuss'?'互聊评审':'三段式评审');
   const s1=(mode==='chat'?'① 全员开场 ':'① 全员独立作答 ')+solDone+'/'+sols.length+(solRun?' · 进行中':'');
   const segs=['<span>'+esc(s1)+'</span>'];
@@ -3577,7 +3778,9 @@ function teamPipelineHtml(r){
     segs.push('<span>'+esc(revN+' Carbon 复核 · '+s2)+'</span>');
     segs.push('<span>'+esc(sumN+' Astra 终稿 · '+s3)+'</span>');
   }
-  return '<div style="margin:8px 0 12px;padding:8px 10px;border:1px solid var(--bd);border-radius:9px;background:var(--panel);font-size:12px;line-height:1.65"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="pill '+tone+'">'+label+'</span><span class="pill off">'+modeTag+'</span>'+segs.join('<span style="color:var(--mut)">→</span>')+'</div>'+(p.error?'<div style="color:var(--bad);font-size:12px;margin-top:4px">'+esc(p.error)+'</div>':'')+'</div>';
+  const pipeActive=!['done','failed','cancelled'].includes(p.stage)&&ts.some(t=>t.status==='running');
+  const stopAll=pipeActive?'<button type="button" class="tstop-btn" data-tstop-round="'+esc(r.id)+'" data-tstop-all="1" title="停止本轮所有正在运行成员并中止后续阶段">⏹ 全部停止</button>':'';
+  return '<div style="margin:8px 0 12px;padding:8px 10px;border:1px solid var(--bd);border-radius:9px;background:var(--panel);font-size:12px;line-height:1.65"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="pill '+tone+'">'+label+'</span><span class="pill off">'+modeTag+'</span>'+segs.join('<span style="color:var(--mut)">→</span>')+stopAll+'</div>'+(p.error?'<div style="color:'+(p.stage==='cancelled'?'var(--mut)':'var(--bad)')+';font-size:12px;margin-top:4px">'+esc(p.error)+'</div>':'')+'</div>';
 }
 function teamDiscussBarHtml(r){
   const isAll=!!(r&&(r.pipeline||/@(所有智能体|all)(?![A-Za-z0-9_])/i.test(r.user||'')));
@@ -3598,7 +3801,7 @@ function renderTeamChat(forceBottom){
   const prevTop=log.scrollTop,first=log.dataset.rendered!=='1';
   const stick=!!forceBottom||first||(log.scrollHeight-log.scrollTop-log.clientHeight<60);
   if(!rounds.length){const html='<div class="hint" style="padding:24px;text-align:center">还没有群聊消息。发送一条消息给团队吧。</div>';if(log._html!==html){log.innerHTML=html;log._html=html;}log.dataset.rendered='1';return;}
-  const sts={running:['运行中','run'],done:['已回复','ok'],error:['失败','err'],cancelled:['已取消','off']};
+  const sts={running:['运行中','run'],done:['已回复','ok'],error:['失败','err'],cancelled:['已停止','off']};
   const draftMap={};log.querySelectorAll('.tdisc-bar').forEach(el=>{const inp=el.querySelector('.tdisc-prompt');if(inp&&inp.value)draftMap[el.dataset.tdiscRound]=inp.value;});
   const html=rounds.slice(-30).map(r=>{
     const us='<div class="tuser"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:11.5px;color:var(--mut);margin-bottom:4px"><b style="color:var(--fg)">我</b><span class="ts" style="font-variant-numeric:tabular-nums">'+esc(fmtS(r.at||Date.now()))+'</span></div>'+(r.redacted?'<div class="hint" style="color:var(--bad)">敏感信息已脱敏</div>':'')+'<div>'+teamMentionHtml(r.user||'')+'</div>'+teamAttachmentsHtml(r)+'</div>';
@@ -3607,13 +3810,14 @@ function renderTeamChat(forceBottom){
       const s=sts[t.status]||[t.status||'','off'];
       const stg=t.stageLabel||(r.pipeline&&t.stage?TEAM_STAGE_NAMES[t.stage]:'');
       const isDisc=t.stage==='discuss';
-      const body=t.status==='running'?'<span class="typing"><i></i><i></i><i></i></span>':(t.error?'<div style="white-space:pre-wrap;color:var(--bad)">'+esc(t.error)+'</div>':teamProcessHtml(t)+'<div class="tx" style="margin-top:6px">'+teamHighlightMdMentions(md(t.text||''))+'</div>');
+      const body=t.status==='running'?'<span class="typing"><i></i><i></i><i></i></span>':(t.error?'<div style="white-space:pre-wrap;color:var(--bad)">'+esc(t.error)+'</div>':(t.status==='cancelled'&&!String(t.text||'').trim()?'<div class="hint" style="margin-top:6px">已手动停止</div>':teamProcessHtml(t)+'<div class="tx" style="margin-top:6px">'+teamHighlightMdMentions(md(t.text||''))+'</div>'));
       const replyTo=(Array.isArray(t.replyTo)&&t.replyTo.length)?'<span class="hint">↪ 回应 '+t.replyTo.map(id=>'<span class="mention-chip">@'+esc(teamMemberName(id))+'</span>').join(' ')+'</span>':'';
       const mentioned=t.mentionAll?'<span class="hint">→ <span class="mention-chip">@所有智能体</span></span>':((Array.isArray(t.mentions)&&t.mentions.length)?'<span class="hint">→ '+t.mentions.map(id=>'<span class="mention-chip">@'+esc(teamMemberName(id))+'</span>').join(' ')+'</span>':'');
       const meta=(replyTo||mentioned)?'<div class="tdisc-meta">'+replyTo+mentioned+'</div>':'';
       const art=t.artifact?'<div class="hint" style="margin-top:6px">完整全文 '+esc(String(t.fullChars||t.artifact.chars||''))+' 字 · <a href="'+withBe('/api/genteam/artifact?path='+encodeURIComponent(t.artifact.path))+'" target="_blank" rel="noopener">阅读完整原文</a></div>':'';
       const stagePill=(r.pipeline&&stg)?'<span class="pill off">'+esc(stg==='③ 独立复核'&&!hasDisc&&r.pipeline.mode!=='discuss'?'② 独立复核':stg)+'</span>':'';
-      return '<div class="tmsg'+(isDisc?' tdisc':'')+'"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>'+esc(t.emoji||'👤')+' '+esc(t.memberName||t.memberId)+'</b>'+stagePill+'<span class="pill '+s[1]+'">'+s[0]+'</span>'+(t.skill?'<span class="pill off">GenTeam Skill</span>':'')+'<span class="hint">'+esc(new Date(t.at||r.at).toLocaleTimeString())+'</span></div>'+meta+body+art+'</div>';
+      const stopBtn=t.status==='running'?'<button type="button" class="tstop-btn" data-tstop-round="'+esc(r.id)+'" data-tstop-member="'+esc(t.memberId||'')+'" data-tstop-run="'+esc(t.lastRunId||t.runId||'')+'" title="停止该成员当前思考与执行">⏹ 停止</button>':'';
+      return '<div class="tmsg'+(isDisc?' tdisc':'')+'"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>'+esc(t.emoji||'👤')+' '+esc(t.memberName||t.memberId)+'</b>'+stagePill+'<span class="pill '+s[1]+'">'+s[0]+'</span>'+(t.skill?'<span class="pill off">GenTeam Skill</span>':'')+'<span class="hint">'+esc(new Date(t.at||r.at).toLocaleTimeString())+'</span>'+stopBtn+'</div>'+meta+body+art+'</div>';
     }).join('');
     return '<div style="margin-bottom:10px">'+us+teamPipelineHtml(r)+ts+teamDiscussBarHtml(r)+'</div>';
   }).join('');
@@ -3728,6 +3932,19 @@ $('#teamMainInput').addEventListener('keydown',e=>{
 $('#teamMentionPop').addEventListener('mousedown',e=>{const it=e.target.closest('[data-mi]');if(it){e.preventDefault();mentionApply(+it.dataset.mi);}});
 $('#teamMainInput').addEventListener('blur',()=>setTimeout(()=>{teamMention.open=false;mentionRender();},160));
 async function sendTeamChat(){if(teamSending)return;const inp=$('#teamMainInput');const msg=teamInputText();if(!msg&&!teamFiles.length)return;teamSending=true;const btn=$('#teamMainSend'),hint=$('#teamMainHint');const origBtn=btn.textContent;btn.disabled=true;btn.textContent=teamFiles.length?'上传中…':'发送中…';teamMention.open=false;mentionRender();try{const uploadedFiles=teamFiles.length?await uploadItems(teamFiles,'team',s=>{if(hint)hint.textContent=s;}):[];if(hint)hint.textContent='正在发送到团队…';btn.textContent='发送中…';await api('/api/genteam/chat',{message:msg,files:[],uploadedFiles,allMode:teamAllCfg.mode,discussRounds:teamAllCfg.mode==='review'?0:teamAllCfg.rounds,discussRouting:teamAllCfg.routing});inp.innerHTML='';teamClearFiles();if(hint)hint.textContent=TEAM_CHAT_HINT;await loadTeamChat(true);}catch(e){if(hint)hint.textContent='⚠️ 发送失败：'+e.message;toast('发送失败：'+e.message);}finally{teamSending=false;btn.disabled=false;btn.textContent=origBtn;inp.focus();}}
+async function stopTeamTask({roundId,memberId,runId,cancelPipeline},btn){
+  if(btn){btn.disabled=true;btn.textContent='停止中…';}
+  try{
+    const r=await api('/api/genteam/chat/abort',{roundId,memberId:memberId||undefined,runId:runId||undefined,cancelPipeline:!!cancelPipeline});
+    await loadTeamChat(false);
+    if(r.aborted>0)toast(cancelPipeline?'已发送停止指令（'+r.aborted+' 个成员）':'已停止该成员当前任务');
+    else if(r.alreadyEnded>0)toast('该任务已结束，状态已同步');
+    else toast('已标记停止');
+  }catch(e){
+    toast('停止失败：'+e.message);
+    if(btn){btn.disabled=false;btn.textContent=cancelPipeline?'⏹ 全部停止':'⏹ 停止';}
+  }
+}
 async function continueTeamDiscuss(roundId,scope,btn){
   const bar=document.querySelector('.tdisc-bar[data-tdisc-round="'+roundId+'"]');
   const inp=bar?bar.querySelector('.tdisc-prompt'):null;
@@ -3758,7 +3975,7 @@ $('#teamChatSide').onclick=openTeamChat;
 $('#teamMainClose').onclick=closeTeamChat;
 $('#teamMainRoster').onclick=()=>{teamNew=false;$('#teamm').style.display='flex';loadTeamPanel(true);};
 $('#teamMainSend').onclick=sendTeamChat;
-$('#teamMainLog').addEventListener('click',e=>{const db=e.target.closest('[data-tdisc-act]');if(db){continueTeamDiscuss(db.dataset.tdiscRound,db.dataset.tdiscAct,db);return;}if(e.target.tagName==='IMG'&&e.target.closest('.imgs')){const g=[...e.target.closest('.imgs').querySelectorAll('img')];lbOpen(g.map(x=>({src:x.getAttribute('src'),name:x.alt||x.title||''})),g.indexOf(e.target));}});
+$('#teamMainLog').addEventListener('click',e=>{const sb=e.target.closest('[data-tstop-round]');if(sb){stopTeamTask({roundId:sb.dataset.tstopRound,memberId:sb.dataset.tstopMember,runId:sb.dataset.tstopRun,cancelPipeline:sb.dataset.tstopAll==='1'},sb);return;}const db=e.target.closest('[data-tdisc-act]');if(db){continueTeamDiscuss(db.dataset.tdiscRound,db.dataset.tdiscAct,db);return;}if(e.target.tagName==='IMG'&&e.target.closest('.imgs')){const g=[...e.target.closest('.imgs').querySelectorAll('img')];lbOpen(g.map(x=>({src:x.getAttribute('src'),name:x.alt||x.title||''})),g.indexOf(e.target));}});
 $('#teamAttb').onclick=()=>$('#teamFileInp').click();
 $('#teamFileInp').onchange=e=>{teamAddFiles([...e.target.files]);e.target.value='';};
 $('#teamAtt').onclick=e=>{
@@ -4326,6 +4543,402 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
   $("#msgs").addEventListener("scroll", hideSelPill, { passive: true });
   pill.onmousedown = e => e.preventDefault();
   pill.onclick = () => { const q = selQuote; hideSelPill(); try{ const sel=window.getSelection(); if(sel) sel.removeAllRanges(); }catch{} openSideChat({ quoteText: q }); };
+})();
+
+
+// ---------- StarDive 1:1 远程 Windows 控屏控制台 ----------
+(function(){
+  const sd={status:null,snap:null,anns:[],showBoxes:false,listening:false,voiceActive:false,voiceAutoSend:true,voiceSpeakReplies:false,planning:false,liveSid:'',liveEs:null,liveStream:null,liveCtx:null,liveProc:null,liveSrc:null,livePcmQueue:[],livePcmSending:false,liveInputText:'',liveDispatched:false,livePlayCtx:null,livePlayAt:0,liveModel:'',liveLocation:'',escAt:0,modelsLoaded:false,lastExplanation:''};
+  try{const v=localStorage.getItem('cs.sd.voiceAutoSend');if(v==='0')sd.voiceAutoSend=false;const sr=localStorage.getItem('cs.sd.voiceSpeakReplies');if(sr==='1')sd.voiceSpeakReplies=true;}catch{}
+  const MODE_DESC={
+    'dry-run':'预演模式：展示计划步骤，绝不发送键鼠操作',
+    'guide':'指导模式：仅标出控件位置与说明，绝不点击',
+    'background':'后台模式：仅对已绑定窗口直接执行 UIA 后台操作（免逐次确认）',
+    'foreground':'前台模式：直接执行真实键鼠控制（免逐次确认，连按两次 Esc 急停）'
+  };
+  const sdEl=id=>document.getElementById(id);
+  const sdApi=async(p,body)=>api(p,body);
+  function sdSetTab(tab){
+    document.querySelectorAll('[data-sd-tab]').forEach(b=>b.classList.toggle('on',b.dataset.sdTab===tab));
+    document.querySelectorAll('[data-sd-pane]').forEach(p=>p.classList.toggle('on',p.dataset.sdPane===tab));
+    if(tab==='history')sdLoadHistory();
+    if(tab==='scope'){sdLoadGuide();sdLoadWindows(false);}
+    if(tab==='settings'){sdLoadModels();sdLoadLiveInfo();}
+  }
+  function sdRenderStatus(){
+    const st=sd.status;if(!st)return;
+    const s=st.settings||{};
+    const dot=sdEl('stardiveDot'),cp=sdEl('sdConnPill'),tp=sdEl('sdTargetPill'),mp=sdEl('sdModelPill');
+    const online=!!(st.cua&&st.cua.online),mock=!!s.useMock;
+    if(dot){dot.className=mock?'mock':(online?'on':'');}
+    if(cp){
+      cp.className='sd-pill '+(mock?'soft':(online?'ok':'warn'));
+      cp.textContent=mock?'离线模拟演示':(online?'Windows 在线':'Windows 离线');
+    }
+    if(tp){
+      const t=st.target;
+      if(mock)tp.textContent='离线模拟相册';
+      else if(s.shareScope!=='window'||(t&&t.isDesktop))tp.textContent='🖥 整个 Windows 桌面';
+      else tp.textContent=t?('窗口「'+(t.title||t.app_name||t.pid)+'」'):'🖥 整个 Windows 桌面';
+    }
+    if(mp)mp.textContent=s.model||'auto';
+    if(sdEl('sdCuaUrl')&&document.activeElement!==sdEl('sdCuaUrl'))sdEl('sdCuaUrl').value=s.cuaUrl||'';
+    if(sdEl('sdCuaStatus'))sdEl('sdCuaStatus').textContent=online?('✅ 已连接 '+st.cua.cuaUrl+'（'+(st.cua.platform||'win32')+'）'):('⚠️ 未连接 '+((st.cua&&st.cua.cuaUrl)||'')+'：'+((st.cua&&st.cua.error)||'离线')+'。可先使用「离线模拟演示」。');
+    if(sdEl('sdFgConsent'))sdEl('sdFgConsent').checked=!!s.foregroundConsent;
+    if(sdEl('sdShareConsent'))sdEl('sdShareConsent').checked=!!s.consentAccepted;
+    if(sdEl('sdVoiceAutoSend'))sdEl('sdVoiceAutoSend').checked=sd.voiceAutoSend;
+    if(sdEl('sdVoiceSpeakReplies'))sdEl('sdVoiceSpeakReplies').checked=sd.voiceSpeakReplies;
+    if(sdEl('sdMockToggleBtn'))sdEl('sdMockToggleBtn').textContent=mock?'🪟 退出模拟':'🧪 切换离线模拟';
+    document.querySelectorAll('[data-sd-mode]').forEach(b=>{
+      const m=b.dataset.sdMode;
+      b.classList.toggle('on',s.mode===m);
+      if(m==='foreground')b.textContent=(s.foregroundConsent?'⚠ 前台':'🔒 前台');
+    });
+    if(sdEl('sdModeDesc'))sdEl('sdModeDesc').textContent=MODE_DESC[s.mode]||'';
+    sdRenderApproval(st.pendingApproval);
+  }
+  function sdRenderOverlay(){
+    const svg=sdEl('sdOverlay'),img=sdEl('sdImg');
+    if(!svg||!img||!sd.snap)return;
+    const w=sd.snap.width||img.naturalWidth||960,h=sd.snap.height||img.naturalHeight||600;
+    svg.setAttribute('viewBox','0 0 '+w+' '+h);
+    let out='';
+    if(sd.showBoxes){
+      for(const el of (sd.snap.elements||[]).slice(0,80)){
+        const f=el.frame;if(!f||!f.width||!f.height)continue;
+        out+='<rect x="'+f.x+'" y="'+f.y+'" width="'+f.width+'" height="'+f.height+'" rx="4" fill="rgba(72,218,245,.08)" stroke="#006781" stroke-width="1" stroke-dasharray="3 2"><title>'+esc((el.role||'')+' '+(el.label||''))+'</title></rect>';
+      }
+    }
+    const anns=sd.anns||[];
+    if(anns.some(a=>a.kind==='spotlight'&&a.width&&a.height)){
+      const sp=anns.find(a=>a.kind==='spotlight');
+      out+='<rect width="'+w+'" height="'+h+'" fill="rgba(15,23,42,.38)" style="pointer-events:none"/>';
+      out+='<rect x="'+sp.x+'" y="'+sp.y+'" width="'+sp.width+'" height="'+sp.height+'" rx="8" fill="none" stroke="#FFFFFF" stroke-width="5"/><rect x="'+sp.x+'" y="'+sp.y+'" width="'+sp.width+'" height="'+sp.height+'" rx="8" fill="rgba(255,255,255,.12)" stroke="#48DAF5" stroke-width="2.5"/>';
+    }
+    anns.forEach((a,i)=>{
+      const x=Number(a.x)||0,y=Number(a.y)||0,aw=Number(a.width)||60,ah=Number(a.height)||30,num=a.num||(i+1);
+      const lbl=esc(a.label||'');
+      if(a.kind==='circle'){
+        const cx=x+aw/2,cy=y+ah/2,r=Math.max(aw,ah)/2+4;
+        out+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="#FFFFFF" stroke-width="5"/><circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="#B62D40" stroke-width="2.5"/>';
+      }else if(a.kind==='arrow'||a.kind==='line'){
+        out+='<line x1="'+(x-28)+'" y1="'+(y-24)+'" x2="'+x+'" y2="'+y+'" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/><line x1="'+(x-28)+'" y1="'+(y-24)+'" x2="'+x+'" y2="'+y+'" stroke="#B62D40" stroke-width="2.5" stroke-linecap="round"/>';
+      }else{
+        out+='<rect x="'+x+'" y="'+y+'" width="'+aw+'" height="'+ah+'" rx="8" fill="rgba(72,218,245,.10)" stroke="#FFFFFF" stroke-width="5"/><rect x="'+x+'" y="'+y+'" width="'+aw+'" height="'+ah+'" rx="8" fill="none" stroke="#006781" stroke-width="2.5"/>';
+      }
+      const bx=Math.max(14,x-6),by=Math.max(14,y-6);
+      out+='<circle cx="'+bx+'" cy="'+by+'" r="11" fill="#005D78" stroke="#FFFFFF" stroke-width="2"/><text x="'+bx+'" y="'+(by+4)+'" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF" font-family="sans-serif">'+num+'</text>';
+      if(lbl){
+        const ly=Math.max(16,y-14);
+        out+='<rect x="'+(x+14)+'" y="'+(ly-14)+'" width="'+Math.min(280,Math.max(60,lbl.length*12+16))+'" height="20" rx="6" fill="#005D78"/><text x="'+(x+22)+'" y="'+ly+'" font-size="11.5" font-weight="600" fill="#FFFFFF" font-family="sans-serif">'+lbl+'</text>';
+      }
+    });
+    svg.innerHTML=out;
+  }
+  function sdRenderSnap(snap){
+    sd.snap=snap;
+    const empty=sdEl('sdStageEmpty'),canvas=sdEl('sdCanvas'),img=sdEl('sdImg'),meta=sdEl('sdSnapMeta');
+    if(!snap||!snap.imageDataUrl){
+      if(empty)empty.style.display='';
+      if(canvas)canvas.style.display='none';
+      if(meta)meta.textContent=snap&&snap.screenshotError?('截图失败：'+snap.screenshotError):'尚未采集画面（连按两次 Esc 可急停）';
+      return;
+    }
+    if(empty)empty.style.display='none';
+    if(canvas)canvas.style.display='inline-block';
+    img.onload=sdRenderOverlay;
+    img.src=snap.imageDataUrl;
+    if(meta)meta.textContent=(snap.isMock?'模拟画面':'Windows 实况')+' · 控件 '+(snap.count||0)+' 个 · '+new Date(snap.capturedAt||Date.now()).toLocaleTimeString();
+    sdRenderOverlay();
+  }
+  function sdRenderApproval(p){
+    const box=sdEl('sdApproveBox');if(!box)return;
+    if(!p){box.style.display='none';box.innerHTML='';return;}
+    const steps=(p.steps||[]).map((s,i)=>'<div class="sd-step"><span class="sd-pill '+(s.risk==='high'?'bad':s.risk==='medium'?'warn':'soft')+'">#'+(i+1)+' '+esc(s.op)+'</span><b>'+esc(s.label||s.textPreview||s.valuePreview||'')+'</b><span style="color:var(--sd-mut);margin-left:auto">'+esc(s.reason||'')+'</span></div>').join('');
+    box.innerHTML='<h4>⚠️ 等待确认（'+(p.mode==='foreground'?'前台真实键鼠':'后台 UIA 操作')+'）· '+esc(p.target&&p.target.title||'')+'</h4>'+
+      '<div style="font-size:12.5px">'+esc(p.explanation||p.instruction)+'</div>'+
+      '<div class="sd-step-list">'+steps+'</div>'+
+      '<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="sd-btn bad" data-sd-act="stop">■ 停止</button><button type="button" class="sd-btn" data-sd-act="reject" data-sd-id="'+esc(p.id)+'">拒绝</button><button type="button" class="sd-btn pri" data-sd-act="allow" data-sd-id="'+esc(p.id)+'">允许执行</button></div>';
+    box.style.display='flex';
+  }
+  function sdShowReceipt(html){const r=sdEl('sdReceipt');if(!r)return;r.innerHTML=html;r.style.display='block';}
+  async function sdLoadStatus(){try{sd.status=await sdApi('/api/stardive/status');sdRenderStatus();}catch(e){toast('StarDive 状态读取失败：'+e.message);}}
+  async function sdObserve(){
+    try{const snap=await sdApi('/api/stardive/observe',{includeScreenshot:true});sdRenderSnap(snap);await sdLoadStatus();}
+    catch(e){toast(e.message);sdShowReceipt('⚠️ '+esc(e.message));}
+  }
+  async function sdLoadWindows(showErr=true){
+    const list=sdEl('sdWinList');if(!list)return;
+    try{
+      const r=await sdApi('/api/stardive/windows');
+      const st=sd.status&&sd.status.settings||{},cur=sd.status&&sd.status.target,deskOn=st.shareScope!=='window';
+      const deskRow='<div class="sd-win'+(deskOn?' on':'')+'" data-sd-desk="1"><span>🖥</span><div style="flex:1;min-width:0"><b style="display:block">整个 Windows 桌面（默认，不限窗口）</b><span style="font-size:11px;color:var(--sd-mut)">支持全桌面点击、快捷键、滚动及跨窗口切换（共 '+((r.windows||[]).length)+' 个可见窗口）</span></div>'+(deskOn?'<span class="sd-pill ok">已启用</span>':'')+'</div>';
+      list.innerHTML=deskRow+(r.windows||[]).map(w=>{
+        const on=!deskOn&&cur&&cur.pid===w.pid&&cur.window_id===w.window_id;
+        return '<div class="sd-win'+(on?' on':'')+'" data-sd-win="'+esc(JSON.stringify(w))+'"><span>'+(w.isMock?'🧪':'🪟')+'</span><div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(w.title||w.app_name)+'</b><span style="font-size:11px;color:var(--sd-mut)">'+esc(w.app_name||'')+' · pid='+w.pid+' · wid='+w.window_id+'</span></div>'+(on?'<span class="sd-pill ok">已锁定</span>':'')+'</div>';
+      }).join('');
+    }catch(e){if(showErr)list.innerHTML='<div style="font-size:12px;color:var(--sd-warn)">无法读取 Windows 窗口：'+esc(e.message)+'（可先开启「离线模拟演示」）</div>';}
+  }
+  async function sdLoadGuide(){
+    const el=sdEl('sdSetupGuide');if(!el)return;
+    try{
+      const g=await sdApi('/api/stardive/setup-guide');
+      el.innerHTML='<div style="margin-bottom:6px">'+(g.notes||[]).map(n=>'<div>• '+esc(n)+'</div>').join('')+'</div>'+
+        '<div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--sd-mut);margin:6px 0 4px"><span>1) 一键更新并拉起 cua-flow + 隧道（PowerShell）：</span><button type="button" class="sd-btn" style="height:24px;padding:0 8px;font-size:11px" data-sd-copy="one">复制</button></div><div class="sd-code">'+esc(g.oneLineInstall||'')+'</div>'+
+        '<div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--sd-mut);margin:6px 0 4px"><span>2) 仅重启已有服务：</span><button type="button" class="sd-btn" style="height:24px;padding:0 8px;font-size:11px" data-sd-copy="ps">复制</button></div><div class="sd-code">'+esc(g.windowsPsCommand)+'</div>'+
+        '<div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--sd-mut);margin:6px 0 4px"><span>3) 手动 SSH 反向隧道命令：</span><button type="button" class="sd-btn" style="height:24px;padding:0 8px;font-size:11px" data-sd-copy="ssh">复制</button></div><div class="sd-code">'+esc(g.tunnelCommand)+'</div>';
+      el.onclick=ev=>{const b=ev.target.closest('[data-sd-copy]');if(!b)return;const map={one:g.oneLineInstall,ps:g.windowsPsCommand,ssh:g.tunnelCommand};const val=map[b.dataset.sdCopy]||'';if(val&&navigator.clipboard){navigator.clipboard.writeText(val);toast('已复制命令');}};
+    }catch(e){el.textContent='加载失败：'+e.message;}
+  }
+  async function sdLoadModels(){
+    if(sd.modelsLoaded)return;
+    try{
+      const sel=sdEl('sdModelSel');if(!sel)return;
+      const ms=await sdApi('/api/models');
+      const list=Array.isArray(ms)?ms:(ms.models||[]);
+      const cur=sd.status&&sd.status.settings&&sd.status.settings.model||'auto';
+      sel.innerHTML='<option value="auto">auto（网关默认）</option><option value="local-fixture">local-fixture（离线演示零 Token）</option>'+list.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.name||m.id)+(m.vision?' · 视觉':'')+'</option>').join('');
+      sel.value=cur;sd.modelsLoaded=true;
+    }catch{}
+  }
+  async function sdLoadHistory(){
+    const list=sdEl('sdHistList');if(!list)return;
+    try{
+      const q=encodeURIComponent((sdEl('sdHistQ')&&sdEl('sdHistQ').value)||'');
+      const m=encodeURIComponent((sdEl('sdHistMode')&&sdEl('sdHistMode').value)||'all');
+      const r=await sdApi('/api/stardive/history?q='+q+'&mode='+m);
+      if(!(r.items||[]).length){list.innerHTML='<div style="font-size:12px;color:var(--sd-mut);padding:12px">暂无匹配记录</div>';return;}
+      const stCls={done:'ok',guided:'soft',planned:'soft',awaiting_approval:'warn',rejected:'warn',stopped:'warn',error:'bad'};
+      list.innerHTML=r.items.map(h=>{
+        const steps=(h.steps||[]).map((s,i)=>'<div class="sd-step"><span class="sd-pill">#'+(i+1)+' '+esc(s.op)+'</span><span>'+esc(s.label||s.textPreview||s.valuePreview||'')+'</span><span style="margin-left:auto;color:var(--sd-mut)">'+esc(s.reason||'')+'</span></div>').join('');
+        return '<div class="sd-hist-item"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px"><b>'+esc(h.title)+'</b><span class="sd-pill soft">'+esc(h.mode)+'</span><span class="sd-pill '+(stCls[h.status]||'')+'">'+esc(h.status)+'</span><span style="font-size:11px;color:var(--sd-mut);margin-left:auto">'+esc(new Date(h.at).toLocaleString())+(h.durationMs!=null?' · '+h.durationMs+'ms':'')+'</span></div>'+
+          '<div style="font-size:12px;color:var(--sd-fg2);margin-bottom:4px">'+esc(h.explanation||h.error||'')+'</div>'+
+          '<div style="font-size:11px;color:var(--sd-mut);margin-bottom:6px">窗口：'+esc((h.target&&h.target.title)||'-')+' · 模型：'+esc(h.model||'-')+'</div>'+steps+'</div>';
+      }).join('');
+    }catch(e){list.innerHTML='<div style="font-size:12px;color:var(--sd-bad)">读取失败：'+esc(e.message)+'</div>';}
+  }
+  function sdDownsampleTo16k(float32,inputRate){
+    if(inputRate===16000)return float32;
+    const ratio=inputRate/16000;
+    const outLen=Math.max(1,Math.floor(float32.length/ratio));
+    const out=new Float32Array(outLen);
+    for(let i=0;i<outLen;i++){
+      const idx=i*ratio,i0=Math.floor(idx),i1=Math.min(float32.length-1,i0+1),frac=idx-i0;
+      out[i]=float32[i0]*(1-frac)+float32[i1]*frac;
+    }
+    return out;
+  }
+  function sdFloatToPcm16Bytes(float32){
+    const buf=new ArrayBuffer(float32.length*2),dv=new DataView(buf);
+    for(let i=0;i<float32.length;i++){const v=Math.max(-1,Math.min(1,float32[i]));dv.setInt16(i*2,v<0?v*0x8000:v*0x7fff,true);}
+    return new Uint8Array(buf);
+  }
+  function sdBytesToB64(bytes){
+    let bin='';
+    for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
+    return btoa(bin);
+  }
+  function sdPlayPcm24k(b64){
+    if(!sd.voiceSpeakReplies||!b64)return;
+    try{
+      if(!sd.livePlayCtx){const AC=window.AudioContext||window.webkitAudioContext;sd.livePlayCtx=new AC({sampleRate:24000});sd.livePlayAt=0;}
+      if(sd.livePlayCtx.state==='suspended')sd.livePlayCtx.resume().catch(()=>{});
+      const bin=atob(b64),len=bin.length>>1,f32=new Float32Array(len);
+      for(let i=0;i<len;i++){let v=bin.charCodeAt(i*2)|(bin.charCodeAt(i*2+1)<<8);if(v>=0x8000)v-=0x10000;f32[i]=v/32768;}
+      const ab=sd.livePlayCtx.createBuffer(1,len,24000);ab.copyToChannel(f32,0);
+      const src=sd.livePlayCtx.createBufferSource();src.buffer=ab;src.connect(sd.livePlayCtx.destination);
+      const t=Math.max(sd.livePlayCtx.currentTime+0.02,sd.livePlayAt);src.start(t);sd.livePlayAt=t+ab.duration;
+    }catch{}
+  }
+  function sdVoiceSyncBtn(){
+    const btn=sdEl('sdMicBtn');if(!btn)return;
+    if(sd.voiceActive){
+      btn.classList.add('on');
+      btn.textContent=sd.planning?'● Live 执行中（继续听）':(sd.listening?'● Live 聆听中':'● Live 连接中…');
+    }else{
+      btn.classList.remove('on');
+      btn.textContent='🎤 Live';
+    }
+  }
+  async function sdLoadLiveInfo(){
+    const el=sdEl('sdLiveInfo');if(!el)return;
+    try{
+      const info=await sdApi('/api/stardive/live/info');
+      el.textContent=info.available?('✅ 已就绪：'+info.provider+' / '+info.location+' / '+info.model+'（中英混说直连）'):('⚠️ 不可用：'+(info.reason||'未配置 Vertex 凭据'));
+    }catch(e){el.textContent='检测失败：'+e.message;}
+  }
+  async function sdFlushLivePcm(){
+    if(sd.livePcmSending||!sd.voiceActive||!sd.liveSid||!sd.livePcmQueue.length)return;
+    sd.livePcmSending=true;
+    try{
+      while(sd.voiceActive&&sd.liveSid&&sd.livePcmQueue.length){
+        const chunks=sd.livePcmQueue.splice(0,sd.livePcmQueue.length);
+        let total=0;for(const c of chunks)total+=c.length;
+        const merged=new Uint8Array(total);let off=0;for(const c of chunks){merged.set(c,off);off+=c.length;}
+        await fetch('/api/stardive/live/audio',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sid:sd.liveSid,data:sdBytesToB64(merged),mimeType:'audio/pcm;rate=16000',speakReplies:sd.voiceSpeakReplies})}).catch(()=>{});
+      }
+    }finally{sd.livePcmSending=false;}
+  }
+  function sdStopVoice(sendBeacon){
+    const sid=sd.liveSid;
+    sd.voiceActive=false;sd.listening=false;sd.liveSid='';sd.livePcmQueue=[];sd.liveInputText='';sd.liveDispatched=false;
+    if(sd.liveEs){try{sd.liveEs.close();}catch{}sd.liveEs=null;}
+    if(sd.liveProc){try{sd.liveProc.disconnect();}catch{}sd.liveProc=null;}
+    if(sd.liveSrc){try{sd.liveSrc.disconnect();}catch{}sd.liveSrc=null;}
+    if(sd.liveStream){try{sd.liveStream.getTracks().forEach(t=>t.stop());}catch{}sd.liveStream=null;}
+    if(sd.liveCtx){try{sd.liveCtx.close();}catch{}sd.liveCtx=null;}
+    if(sd.livePlayCtx){try{sd.livePlayCtx.close();}catch{}sd.livePlayCtx=null;sd.livePlayAt=0;}
+    if(sid){try{fetch('/api/stardive/live/stop',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sid}),keepalive:!!sendBeacon}).catch(()=>{});}catch{}}
+    sdVoiceSyncBtn();
+  }
+  async function sdHandleLiveInstruction(instr,toolCallId,toolName){
+    const txt=String(instr||'').trim(),sid=sd.liveSid;
+    let resObj={ok:false,status:'skipped'};
+    if(!/[\p{L}\p{N}]/u.test(txt)){sd.liveInputText='';if(sdEl('sdInput'))sdEl('sdInput').value='';return;}
+    if(txt&&sd.voiceAutoSend){
+      sd.liveDispatched=true;sd.liveInputText='';
+      if(sdEl('sdInput'))sdEl('sdInput').value='';
+      if(sd.planning){resObj={ok:false,status:'busy',message:'Previous StarDive plan is still running'};}
+      else{const entry=await sdRunPlan(txt);resObj={ok:true,status:(entry&&entry.status)||'done',explanation:String((entry&&entry.explanation)||'').slice(0,300),awaitingApproval:!!(entry&&entry.status==='awaiting_approval')};}
+    }else if(txt){
+      if(sdEl('sdInput'))sdEl('sdInput').value=txt;resObj={ok:true,status:'queued_in_input'};
+    }
+    if(toolCallId&&sid&&sd.liveSid===sid){
+      fetch('/api/stardive/live/tool-response',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sid,id:toolCallId,name:toolName||'run_stardive_instruction',response:resObj})}).catch(()=>{});
+    }
+  }
+  async function sdStartLiveVoice(){
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('当前浏览器不支持麦克风采集（请确认使用 localhost/127.0.0.1 或 HTTPS）');return;}
+    sd.voiceActive=true;sd.listening=false;sd.liveInputText='';sd.liveDispatched=false;sdVoiceSyncBtn();
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      if(!sd.voiceActive){stream.getTracks().forEach(t=>t.stop());return;}
+      sd.liveStream=stream;
+      const startRes=await sdApi('/api/stardive/live/start',{speakReplies:sd.voiceSpeakReplies});
+      if(!sd.voiceActive){if(startRes&&startRes.sid)fetch('/api/stardive/live/stop',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sid:startRes.sid})}).catch(()=>{});return;}
+      sd.liveSid=startRes.sid;sd.liveModel=startRes.model||'';sd.liveLocation=startRes.location||'';
+      const es=new EventSource('/api/stardive/live/events?sid='+encodeURIComponent(sd.liveSid));
+      sd.liveEs=es;
+      es.addEventListener('ready',()=>{sd.listening=true;sdVoiceSyncBtn();sdShowReceipt('🎙 Vertex Gemini Live 已连接（<code>'+esc(sd.liveModel)+'</code> · '+esc(sd.liveLocation)+'）— 直接说中文、英文或中英混说即可。');});
+      es.addEventListener('input_transcript',ev=>{try{const d=JSON.parse(ev.data||'{}');if(!d.text)return;sd.liveInputText+=d.text;if(sdEl('sdInput'))sdEl('sdInput').value=sd.liveInputText.trim();}catch{}});
+      es.addEventListener('output_transcript',ev=>{try{const d=JSON.parse(ev.data||'{}');if(d.text&&sdEl('sdSnapMeta'))sdEl('sdSnapMeta').textContent='Live: '+d.text.slice(0,60);}catch{}});
+      es.addEventListener('audio_out',ev=>{try{const d=JSON.parse(ev.data||'{}');if(d.data)sdPlayPcm24k(d.data);}catch{}});
+      es.addEventListener('tool_call',ev=>{try{const d=JSON.parse(ev.data||'{}');if(d.name==='run_stardive_instruction'){sdHandleLiveInstruction((d.args&&d.args.instruction)||sd.liveInputText||'',d.id,d.name);}}catch{}});
+      es.addEventListener('turn_complete',()=>{const leftover=(sd.liveInputText||'').trim();if(leftover&&!sd.liveDispatched&&sd.voiceAutoSend)sdHandleLiveInstruction(leftover,'','');sd.liveDispatched=false;sd.liveInputText='';});
+      es.addEventListener('error',ev=>{let msg='';try{if(ev&&ev.data){msg=JSON.parse(ev.data).message||'';}}catch{}if(msg)toast('Vertex Live：'+msg);});
+      es.addEventListener('closed',ev=>{if(!sd.voiceActive)return;let reason='';try{reason=JSON.parse(ev.data||'{}').reason||'';}catch{}sdStopVoice(false);if(reason&&reason!=='user stop')toast('Vertex Live 已断开：'+reason);});
+      const AC=window.AudioContext||window.webkitAudioContext;
+      const ctx=new AC({sampleRate:16000});if(ctx.state==='suspended')await ctx.resume();sd.liveCtx=ctx;
+      const src=ctx.createMediaStreamSource(stream);sd.liveSrc=src;
+      const proc=ctx.createScriptProcessor(4096,1,1);sd.liveProc=proc;
+      proc.onaudioprocess=e=>{if(!sd.voiceActive||!sd.liveSid)return;const f16=sdDownsampleTo16k(e.inputBuffer.getChannelData(0),ctx.sampleRate);sd.livePcmQueue.push(sdFloatToPcm16Bytes(f16));if(sd.livePcmQueue.length>24)sd.livePcmQueue.splice(0,sd.livePcmQueue.length-24);sdFlushLivePcm();};
+      src.connect(proc);proc.connect(ctx.destination);
+      sd.listening=true;sdVoiceSyncBtn();
+    }catch(err){sdStopVoice(false);toast('启动 Vertex Gemini Live 失败：'+((err&&err.message)||err));}
+  }
+  async function sdRunPlan(overrideText){
+    const inp=sdEl('sdInput'),btn=sdEl('sdSendBtn');
+    const txt=(typeof overrideText==='string'?overrideText:(inp&&inp.value||'')).trim();
+    if(!txt)return null;
+    if(sd.planning){toast('上一条指令还在规划中，请稍候');return null;}
+    sd.planning=true;sdVoiceSyncBtn();btn.disabled=true;btn.textContent='规划中…';
+    sdShowReceipt('⏳ 正在采集画面并规划：'+esc(txt));
+    let lastEntry=null;
+    try{
+      const r=await sdApi('/api/stardive/plan',{instruction:txt});lastEntry=r.entry||null;
+      if(r.snapshot)sdRenderSnap(r.snapshot);
+      sd.anns=(r.entry&&r.entry.annotations)||[];sd.lastExplanation=(r.entry&&r.entry.explanation)||'';sdRenderOverlay();
+      if(r.stopped)sdShowReceipt('■ 已手动停止。');
+      else if(r.entry&&r.entry.status==='done'){const rc=(r.entry.receipts)||[];sdShowReceipt('<b>✅ 已直接执行（'+rc.length+' 步）：</b>'+esc(sd.lastExplanation)+(rc.length?'<div style="margin-top:6px">'+rc.map((s,i)=>'<div>#'+(i+1)+' <code>'+esc(s.op)+'</code> '+esc(s.label||'')+' — '+(s.ok===false?'⚠️ '+esc(s.error||'失败'):'OK')+'</div>').join('')+'</div>':''));}
+      else if(r.awaitingApproval)sdShowReceipt('⚠️ 已生成计划，请在上方确认单选择「允许执行 / 拒绝 / 停止」。');
+      else{const steps=(r.entry&&r.entry.steps)||[];sdShowReceipt('<b>'+esc(r.entry.mode==='guide'?'指导标注完成':'预演计划完成')+'：</b>'+esc(sd.lastExplanation)+(steps.length?'<div style="margin-top:6px">'+steps.map((s,i)=>'<div>#'+(i+1)+' <code>'+esc(s.op)+'</code> '+esc(s.label||'')+' — '+esc(s.reason||'')+'</div>').join('')+'</div>':''));}
+      await sdLoadStatus();
+    }catch(e){sdShowReceipt('⚠️ '+esc(e.message));toast(e.message);}
+    finally{sd.planning=false;btn.disabled=false;btn.textContent='↑ 执行';sdVoiceSyncBtn();}
+    return lastEntry;
+  }
+  async function sdStop(){
+    sdStopVoice(false);
+    try{const r=await sdApi('/api/stardive/stop',{});sdShowReceipt(r.stopped?'■ 已发送停止指令，当前任务/待确认操作已取消。':'当前没有运行中的任务。');await sdLoadStatus();}
+    catch(e){toast('停止失败：'+e.message);}
+  }
+  function sdToggleMic(){
+    if(sd.voiceActive){sdStopVoice(false);if(sdEl('sdInput'))sdEl('sdInput').focus();return;}
+    sdStartLiveVoice();
+  }
+  async function sdOpen(){
+    sdEl('sdModal').style.display='flex';
+    await sdLoadStatus();
+    if(sd.status&&sd.status.settings&&sd.status.settings.useMock)sdObserve();
+  }
+  if(sdEl('stardiveSide'))sdEl('stardiveSide').onclick=sdOpen;
+  if(sdEl('sdCloseBtn'))sdEl('sdCloseBtn').onclick=()=>{sdStopVoice(false);sdEl('sdModal').style.display='none';};
+  if(sdEl('sdModal'))sdEl('sdModal').onclick=e=>{if(e.target.id==='sdModal'){sdStopVoice(false);sdEl('sdModal').style.display='none';}};
+  window.addEventListener('beforeunload',()=>{if(sd.voiceActive||sd.liveSid)sdStopVoice(true);});
+  document.querySelectorAll('[data-sd-tab]').forEach(b=>b.onclick=()=>sdSetTab(b.dataset.sdTab));
+  if(sdEl('sdObsBtn'))sdEl('sdObsBtn').onclick=sdObserve;
+  if(sdEl('sdToggleBoxesBtn'))sdEl('sdToggleBoxesBtn').onclick=()=>{sd.showBoxes=!sd.showBoxes;sdEl('sdToggleBoxesBtn').textContent=sd.showBoxes?'▣ 隐藏控件框':'▢ 显示控件框';sdRenderOverlay();};
+  if(sdEl('sdCopyAnnBtn'))sdEl('sdCopyAnnBtn').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(sd.lastExplanation||'');toast('已复制说明');};
+  if(sdEl('sdClearAnnBtn'))sdEl('sdClearAnnBtn').onclick=()=>{sd.anns=[];sdRenderOverlay();};
+  const toggleMock=async()=>{const cur=!!(sd.status&&sd.status.settings&&sd.status.settings.useMock);sd.status=await sdApi('/api/stardive/settings',{useMock:!cur});sdRenderStatus();if(!cur)await sdObserve();else sdRenderSnap(null);};
+  if(sdEl('sdMockToggleBtn'))sdEl('sdMockToggleBtn').onclick=toggleMock;
+  if(sdEl('sdQuickMockBtn'))sdEl('sdQuickMockBtn').onclick=toggleMock;
+  if(sdEl('sdScopeMockBtn'))sdEl('sdScopeMockBtn').onclick=async()=>{await toggleMock();sdSetTab('stage');};
+  if(sdEl('sdQuickScopeBtn'))sdEl('sdQuickScopeBtn').onclick=()=>sdSetTab('scope');
+  if(sdEl('sdSendBtn'))sdEl('sdSendBtn').onclick=()=>sdRunPlan();
+  if(sdEl('sdInput'))sdEl('sdInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();sdRunPlan();}});
+  if(sdEl('sdStopBtn'))sdEl('sdStopBtn').onclick=sdStop;
+  if(sdEl('sdMicBtn'))sdEl('sdMicBtn').onclick=sdToggleMic;
+  if(sdEl('sdModeRail'))sdEl('sdModeRail').addEventListener('click',async e=>{
+    const b=e.target.closest('[data-sd-mode]');if(!b)return;
+    const mode=b.dataset.sdMode;
+    try{
+      if(mode==='foreground'&&!(sd.status&&sd.status.settings&&sd.status.settings.foregroundConsent)){
+        if(!confirm('前台模式会使用真实鼠标和键盘操作目标窗口。确定现在开启前台控制授权吗？'))return;
+        sd.status=await sdApi('/api/stardive/settings',{foregroundConsent:true,mode:'foreground'});
+      }else{
+        sd.status=await sdApi('/api/stardive/settings',{mode});
+      }
+      sdRenderStatus();
+    }catch(err){toast(err.message);}
+  });
+  if(sdEl('sdApproveBox'))sdEl('sdApproveBox').addEventListener('click',async e=>{
+    const b=e.target.closest('[data-sd-act]');if(!b)return;
+    const act=b.dataset.sdAct;
+    if(act==='stop'){await sdStop();return;}
+    try{
+      const r=await sdApi('/api/stardive/approve',{id:b.dataset.sdId,decision:act});
+      if(r.snapshot)sdRenderSnap(r.snapshot);
+      sdShowReceipt(r.decision==='allow'?(r.stopped?'■ 已停止执行。':'✅ 已执行完成（'+(r.entry&&r.entry.receipts?r.entry.receipts.length:0)+' 步）。'):'已拒绝执行，未发送键鼠操作。');
+      await sdLoadStatus();
+    }catch(err){toast(err.message);}
+  });
+  if(sdEl('sdSaveCuaBtn'))sdEl('sdSaveCuaBtn').onclick=async()=>{try{sd.status=await sdApi('/api/stardive/settings',{cuaUrl:sdEl('sdCuaUrl').value,useMock:false});sdRenderStatus();sdLoadWindows(true);}catch(e){toast(e.message);}};
+  if(sdEl('sdRefreshWinBtn'))sdEl('sdRefreshWinBtn').onclick=()=>sdLoadWindows(true);
+  if(sdEl('sdWinList'))sdEl('sdWinList').addEventListener('click',async e=>{
+    const desk=e.target.closest('[data-sd-desk]');
+    if(desk){try{sd.status=await sdApi('/api/stardive/settings',{shareScope:'desktop',target:null,useMock:false});sdRenderStatus();sdLoadWindows(false);sdSetTab('stage');await sdObserve();}catch(err){toast(err.message);}return;}
+    const row=e.target.closest('[data-sd-win]');if(!row)return;
+    try{const w=JSON.parse(row.dataset.sdWin);sd.status=await sdApi('/api/stardive/settings',{shareScope:'window',target:w,useMock:!!w.isMock});sdRenderStatus();sdLoadWindows(false);sdSetTab('stage');await sdObserve();}
+    catch(err){toast(err.message);}
+  });
+  if(sdEl('sdFgConsent'))sdEl('sdFgConsent').onchange=async e=>{sd.status=await sdApi('/api/stardive/settings',{foregroundConsent:e.target.checked});sdRenderStatus();};
+  if(sdEl('sdShareConsent'))sdEl('sdShareConsent').onchange=async e=>{sd.status=await sdApi('/api/stardive/settings',{consentAccepted:e.target.checked});sdRenderStatus();};
+  if(sdEl('sdModelSel'))sdEl('sdModelSel').onchange=async e=>{sd.status=await sdApi('/api/stardive/settings',{model:e.target.value});sdRenderStatus();};
+  if(sdEl('sdVoiceAutoSend')){sdEl('sdVoiceAutoSend').checked=sd.voiceAutoSend;sdEl('sdVoiceAutoSend').onchange=e=>{sd.voiceAutoSend=!!e.target.checked;try{localStorage.setItem('cs.sd.voiceAutoSend',sd.voiceAutoSend?'1':'0');}catch{}};}
+  if(sdEl('sdVoiceSpeakReplies')){sdEl('sdVoiceSpeakReplies').checked=sd.voiceSpeakReplies;sdEl('sdVoiceSpeakReplies').onchange=e=>{sd.voiceSpeakReplies=!!e.target.checked;try{localStorage.setItem('cs.sd.voiceSpeakReplies',sd.voiceSpeakReplies?'1':'0');}catch{}};}
+  if(sdEl('sdHistRefresh'))sdEl('sdHistRefresh').onclick=sdLoadHistory;
+  if(sdEl('sdHistMode'))sdEl('sdHistMode').onchange=sdLoadHistory;
+  if(sdEl('sdHistQ'))sdEl('sdHistQ').oninput=sdLoadHistory;
+  if(sdEl('sdHistClear'))sdEl('sdHistClear').onclick=async()=>{if(!confirm('确定清空全部 StarDive 任务记录？'))return;await sdApi('/api/stardive/history/clear',{all:true});sdLoadHistory();};
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape')return;
+    const m=sdEl('sdModal');if(!m||m.style.display!=='flex')return;
+    const now=Date.now();
+    if(now-sd.escAt<1000){sd.escAt=0;sdStop();toast('连按两次 Esc：已停止 StarDive 任务');return;}
+    sd.escAt=now;
+  });
+  setTimeout(sdLoadStatus,1200);
 })();
 
 </script></body></html>

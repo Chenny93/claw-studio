@@ -390,3 +390,55 @@ test('getState reconciles running target after restart when gateway run already 
   assert.equal(target.status, 'done');
   assert.equal(target.text, 'DASHBOARD_READY');
 });
+
+test('abort stops single running member and cancels @all pipeline without advancing', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-abort-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const subs = new Map();
+  const aborted = [];
+  const sent = [];
+  const members = [
+    { id: 'helium', name: 'Helium', emoji: '⚛️', model: 'google-vertex/gemini-helium', role: 'Lead', enabled: true, instructions: '' },
+    { id: 'carbon', name: 'Carbon', emoji: '💎', model: 'google-vertex/gemini-carbon', role: 'Reviewer', enabled: true, instructions: '' },
+  ];
+  const team = { teamState: () => ({ members }), redact: s => ({ text: s, redacted: false }) };
+  const newBackend = {
+    call: async (method, params) => {
+      if (method === 'sessions.describe') return { session: { sessionId: 'sid-' + params.key.split(':').pop(), hasActiveRun: true } };
+      if (method === 'chat.send') { sent.push(params); return { runId: params.idempotencyKey }; }
+      return {};
+    },
+    abort: async (key, runId, sessionId) => { aborted.push({ key, runId, sessionId }); return { aborted: true }; },
+    subscribe: async (key, fn) => { subs.set(key, fn); return () => subs.delete(key); },
+    history: async () => ({ rows: [] }),
+  };
+  const chat = createTeamChat({ dataDir: dir, newBackend, team, uploadDir: path.join(dir, 'up') });
+
+  // 1) Single-member stop
+  const r1 = await chat.send({ message: '@Helium think hard' });
+  const t1 = r1.targets[0];
+  const res1 = await chat.abort({ roundId: r1.id, memberId: 'helium', runId: t1.runId });
+  assert.equal(res1.aborted, 1);
+  assert.equal(aborted.length, 1);
+  assert.equal(aborted[0].runId, t1.runId);
+  assert.equal(aborted[0].sessionId, 'sid-helium');
+  // Late error event for cancelled run must stay cancelled without error text.
+  subs.get('agent:main:genteam:helium')({ event: 'chat', payload: { runId: t1.runId, state: 'error', errorMessage: 'aborted' } });
+  await new Promise(r => setTimeout(r, 30));
+  const st1 = await chat.getState();
+  const got1 = st1.rounds.find(x => x.id === r1.id).targets[0];
+  assert.equal(got1.status, 'cancelled');
+  assert.equal(got1.error, '');
+
+  // 2) Whole-round @all stop cancels pipeline and never dispatches review/summary
+  const sentBeforeAll = sent.length;
+  const r2 = await chat.send({ message: '@所有智能体 compare options', allMode: 'review', discussRounds: 0 });
+  assert.equal(sent.length - sentBeforeAll, 2);
+  const res2 = await chat.abort({ roundId: r2.id, cancelPipeline: true });
+  assert.equal(res2.aborted, 2);
+  const st2 = await chat.getState();
+  const got2 = st2.rounds.find(x => x.id === r2.id);
+  assert.equal(got2.pipeline.stage, 'cancelled');
+  assert.ok(got2.targets.every(x => x.status === 'cancelled'));
+  assert.equal(sent.length - sentBeforeAll, 2);
+});

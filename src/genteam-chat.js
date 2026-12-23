@@ -282,8 +282,9 @@ module.exports = function createTeamChat({ dataDir, newBackend, team, uploadDir 
     const latest = latestTargetForKey(st, key);
     const isLatest = !!(latest && latest.t === t);
     const wasTerminal = isTerminal(t);
-    // Avoid overwriting an earlier finished stage with a stale event or newer stage's session history.
+    // Avoid overwriting an earlier finished stage or an explicitly user-cancelled run.
     if (wasTerminal && !isLatest) return;
+    if (t.cancelledByUser && wasTerminal && (!runId || t.runId === runId || (Array.isArray(t.runIds) && t.runIds.includes(runId)))) return;
 
     if (runId) {
       const ids = []; for (const x of [...(t.runIds || []), t.runId, runId]) if (x && !ids.includes(x)) ids.push(x);
@@ -302,8 +303,8 @@ module.exports = function createTeamChat({ dataDir, newBackend, team, uploadDir 
         }
       } catch {}
     }
-    t.status = state === 'final' ? 'done' : (state === 'error' ? 'error' : 'cancelled');
-    t.error = error || '';
+    t.status = t.cancelledByUser && state !== 'final' ? 'cancelled' : (state === 'final' ? 'done' : (state === 'error' ? 'error' : 'cancelled'));
+    t.error = t.cancelledByUser && state !== 'final' ? '' : (error || '');
     if (process) t.steps = process.steps;
     if (state === 'final' && (t.stage === 'discuss' || t.stage === 'solution' || !t.stage)) {
       const parsed = extractMentions(fullText, getMembers(), t.memberId);
@@ -624,7 +625,11 @@ module.exports = function createTeamChat({ dataDir, newBackend, team, uploadDir 
         if (s && s.hasActiveRun) params.queueMode = 'followup';
         const d = await newBackend.call('chat.send', params, 120000);
         target.runId = d.runId || d.id || '';
+        if (target.runId) target.runIds = [...new Set([...(target.runIds || []), target.runId])].slice(-16);
         target.updatedAt = Date.now();
+        if (target.cancelledByUser && target.runId) {
+          try { await newBackend.abort(key, target.runId, s && s.sessionId); } catch {}
+        }
       } catch (e) {
         target.status = 'error';
         target.error = String((e && e.message) || e);
@@ -654,7 +659,11 @@ module.exports = function createTeamChat({ dataDir, newBackend, team, uploadDir 
       if (s && s.hasActiveRun) params.queueMode = 'followup';
       const d = await newBackend.call('chat.send', params, 120000);
       target.runId = d.runId || d.id || '';
+      if (target.runId) target.runIds = [...new Set([...(target.runIds || []), target.runId])].slice(-16);
       target.updatedAt = Date.now();
+      if (target.cancelledByUser && target.runId) {
+        try { await newBackend.abort(key, target.runId, s && s.sessionId); } catch {}
+      }
       save();
       return target;
     } catch (e) {
@@ -665,18 +674,19 @@ module.exports = function createTeamChat({ dataDir, newBackend, team, uploadDir 
 
   async function maybeAdvancePipeline(r) {
     const p = r && r.pipeline;
-    if (!p || !p.enabled) return;
+    if (!p || !p.enabled || p.stage === 'cancelled') return;
     if (advancing.has(r.id)) return;
     advancing.add(r.id);
     try {
       const mode = p.mode || 'review';
       const targetDiscussRounds = p.mode ? Number(p.discussRounds || 0) : 0;
       while (true) {
+        if (p.stage === 'cancelled') return;
         if (p.stage === 'solutions') {
           const sols = stageTargets(r, 'solution');
           if (!sols.length || !sols.every(isTerminal)) return;
           const ok = sols.filter(t => t.status === 'done' && artifactFullText(t));
-          if (!ok.length) { p.stage = 'failed'; p.error = '全员未产生有效方案'; p.finishedAt = Date.now(); save(); return; }
+          if (!ok.length) { const allCan = sols.every(t => t.status === 'cancelled'); p.stage = allCan ? 'cancelled' : 'failed'; p.error = allCan ? '已手动停止' : '全员未产生有效方案'; p.finishedAt = Date.now(); save(); return; }
           if (targetDiscussRounds > 0) {
             const next = selectNextDiscussMembers(r, 1, 'all');
             if (next.members.length >= 2) {
@@ -723,7 +733,7 @@ module.exports = function createTeamChat({ dataDir, newBackend, team, uploadDir 
         if (p.stage === 'review') {
           const revs = stageTargets(r, 'review');
           if (!revs.length || !revs.every(isTerminal)) return;
-          if (!revs.some(t => t.status === 'done' && artifactFullText(t))) { p.stage = 'failed'; p.error = '复核阶段未产生有效报告'; p.finishedAt = Date.now(); save(); return; }
+          if (!revs.some(t => t.status === 'done' && artifactFullText(t))) { const allCan = revs.every(t => t.status === 'cancelled'); p.stage = allCan ? 'cancelled' : 'failed'; p.error = allCan ? '已手动停止' : '复核阶段未产生有效报告'; p.finishedAt = Date.now(); save(); return; }
           const summarizer = pipelineMember(p.summarizerId || 'astra');
           if (!summarizer) { p.stage = 'failed'; p.error = '终稿成员不可用：' + (p.summarizerId || 'astra'); p.finishedAt = Date.now(); save(); return; }
           p.stage = 'summary'; p.summaryStartedAt = Date.now(); save();
@@ -734,7 +744,7 @@ module.exports = function createTeamChat({ dataDir, newBackend, team, uploadDir 
         if (p.stage === 'summary') {
           const sums = stageTargets(r, 'summary');
           if (!sums.length || !sums.every(isTerminal)) return;
-          if (!sums.some(t => t.status === 'done' && artifactFullText(t))) { p.stage = 'failed'; p.error = '最终报告阶段未产生有效输出'; p.finishedAt = Date.now(); save(); return; }
+          if (!sums.some(t => t.status === 'done' && artifactFullText(t))) { const allCan = sums.every(t => t.status === 'cancelled'); p.stage = allCan ? 'cancelled' : 'failed'; p.error = allCan ? '已手动停止' : '最终报告阶段未产生有效输出'; p.finishedAt = Date.now(); save(); return; }
           p.stage = 'done'; p.finishedAt = Date.now(); save(); return;
         }
         return;
@@ -837,6 +847,10 @@ module.exports = function createTeamChat({ dataDir, newBackend, team, uploadDir 
         if (active) params.queueMode = 'followup';
         const d = await newBackend.call('chat.send', params, 120000);
         base.runId = d.runId || d.id || '';
+        if (base.runId) base.runIds = [...new Set([...(base.runIds || []), base.runId])].slice(-16);
+        if (base.cancelledByUser && base.runId) {
+          try { await newBackend.abort(key, base.runId, s && s.sessionId); } catch {}
+        }
       } catch (e) {
         base.status = 'error'; base.error = e.message; base.updatedAt = Date.now();
       }
@@ -951,6 +965,80 @@ module.exports = function createTeamChat({ dataDir, newBackend, team, uploadDir 
     }));
   }
 
+  async function abortOneTarget(t) {
+    const key = t.sessionKey || ('agent:main:genteam:' + t.memberId);
+    const runId = t.lastRunId || t.runId || '';
+    t.cancelledByUser = true;
+    t.status = 'cancelled';
+    t.error = '';
+    t.updatedAt = Date.now();
+    if (!runId) return { memberId: t.memberId, aborted: true, pendingStart: true };
+    let sessionId = '';
+    try {
+      const d = await newBackend.call('sessions.describe', { key }, 10000);
+      const s = (d && (d.session || d)) || {};
+      sessionId = s.sessionId || '';
+      if (s.hasActiveRun === false) {
+        return { memberId: t.memberId, runId, aborted: false, alreadyEnded: true };
+      }
+    } catch (e) {
+      return { memberId: t.memberId, runId, aborted: false, error: String((e && e.message) || e) };
+    }
+    if (!sessionId) return { memberId: t.memberId, runId, aborted: false, error: '未获取到会话 ID' };
+    try {
+      let res;
+      if (typeof newBackend.abort === 'function') res = await newBackend.abort(key, runId, sessionId);
+      else res = await newBackend.call('chat.abort', { sessionKey: key, runId, sessionId, userInitiated: true });
+      const ok = !(res && res.aborted === false);
+      return { memberId: t.memberId, runId, aborted: ok, alreadyEnded: !ok };
+    } catch (e) {
+      return { memberId: t.memberId, runId, aborted: false, error: String((e && e.message) || e) };
+    }
+  }
+
+  async function abort({ roundId, memberId, runId, cancelPipeline } = {}) {
+    const st = load();
+    const r = roundId ? st.rounds.find(x => x.id === roundId) : [...st.rounds].reverse().find(x => (x.targets || []).some(t => t.status === 'running'));
+    if (!r) throw Error('未找到该群聊轮次');
+    const allRunning = (r.targets || []).filter(t => t.status === 'running');
+    let picked = allRunning;
+    if (runId || memberId) {
+      picked = allRunning.filter(t => {
+        if (runId && (t.runId === runId || t.lastRunId === runId || (Array.isArray(t.runIds) && t.runIds.includes(runId)))) return true;
+        if (!runId && memberId && t.memberId === memberId) return true;
+        return false;
+      });
+    }
+    if (!picked.length) {
+      return { ok: true, aborted: 0, alreadyEnded: 0, cancelled: [], round: r };
+    }
+    const stopAll = (!runId && !memberId) || !!cancelPipeline;
+    if (stopAll && r.pipeline && r.pipeline.enabled && !['done', 'failed', 'cancelled'].includes(r.pipeline.stage)) {
+      r.pipeline.stage = 'cancelled';
+      r.pipeline.error = '已手动停止';
+      r.pipeline.finishedAt = Date.now();
+    }
+    save();
+    const results = await Promise.all(picked.map(t => abortOneTarget(t)));
+    // If single-member stop leaves no running targets and no valid outputs in current stage, mark pipeline cancelled.
+    if (r.pipeline && r.pipeline.enabled && !['done', 'failed', 'cancelled'].includes(r.pipeline.stage)) {
+      const stillRunning = (r.targets || []).some(t => t.status === 'running');
+      if (!stillRunning) {
+        const stStage = r.pipeline.stage === 'solutions' ? 'solution' : r.pipeline.stage;
+        const stageTs = stageTargets(r, stStage);
+        if (stageTs.length && !stageTs.some(t => t.status === 'done' && artifactFullText(t))) {
+          r.pipeline.stage = 'cancelled';
+          r.pipeline.error = '已手动停止';
+          r.pipeline.finishedAt = Date.now();
+        }
+      }
+    }
+    save();
+    const aborted = results.filter(x => x.aborted).length;
+    const alreadyEnded = results.filter(x => x.alreadyEnded).length;
+    return { ok: true, aborted, alreadyEnded, cancelled: results, round: r };
+  }
+
   async function getState() {
     await reconcileRunning().catch(() => {});
     const st = load();
@@ -963,6 +1051,7 @@ module.exports = function createTeamChat({ dataDir, newBackend, team, uploadDir 
   return {
     send,
     continueDiscussion,
+    abort,
     getState,
     _resolveTargets: resolveTargets,
     _extractProcess: extractProcess,

@@ -19,6 +19,8 @@ const teamChat = require('./genteam-chat')({ dataDir: C.DATA_DIR, newBackend, te
 const artifactReader = require('./genteam-artifact');
 const todoStore = require('./todos')({ dataDir: C.DATA_DIR, newBackend });
 const xPicksStore = require('./x-picks')({ dataDir: C.DATA_DIR });
+const starDive = require('./stardive')({ dataDir: C.DATA_DIR, newBackend });
+const starDiveLive = require('./stardive-live')();
 const UPLOADS = path.join(C.DATA_DIR, 'uploads');
 const META = path.join(C.DATA_DIR, 'meta.json');
 const GSK_PKG = path.join(C.CLAW_ROOT, 'bundled-resources', 'openclaw', 'node_modules', '@genspark', 'cli', 'package.json');
@@ -1078,6 +1080,7 @@ const newRoutes = {
   'GET /api/genteam/artifact': serveGenteamArtifact,
   'POST /api/genteam/chat': async(u,res,req)=>{const b=JSON.parse(await readBody(req));send(res,200,await teamChat.send(b));},
   'POST /api/genteam/chat/discuss': async(u,res,req)=>{const b=JSON.parse(await readBody(req));send(res,200,await teamChat.continueDiscussion(b));},
+  'POST /api/genteam/chat/abort': async(u,res,req)=>{const b=JSON.parse(await readBody(req)||'{}');send(res,200,await teamChat.abort(b));},
   'GET /api/todos': async(u,res)=>send(res,200,todoStore.getState()),
   'POST /api/todos': async(u,res,req)=>{const b=JSON.parse(await readBody(req));if(b.action==='scan')send(res,200,await todoStore.scan());else if(b.action==='add')send(res,200,todoStore.add(b));else if(b.action==='toggle')send(res,200,todoStore.setStatus(b.id,b.status));else if(b.action==='delete')send(res,200,todoStore.remove(b.id));else send(res,400,{error:'未知操作'});},
   'GET /api/x-picks': async(u,res)=>send(res,200,xPicksStore.getState()),
@@ -1389,6 +1392,30 @@ http.createServer(async (req, res) => {
   if (req.method === 'GET' && u.pathname === '/favicon.ico') { try { res.writeHead(200, { 'Content-Type': 'image/x-icon' }); return res.end(fs.readFileSync(path.join(__dirname, 'app', 'icon.ico'))); } catch {} }
   // 后端切换：backend=new 走独立官方 OpenClaw；backend=dsh 走 DeepSeek Harness（均不依赖 Genspark Claw）
   if (req.method === 'GET' && u.pathname === '/api/genteam/artifact') return serveGenteamArtifact(u, res);
+  if (u.pathname === '/api/stardive/live/events' && req.method === 'GET') {
+    return starDiveLive.attachEvents(u.searchParams.get('sid') || '', req, res);
+  }
+  if (u.pathname.startsWith('/api/stardive/')) {
+    const sr = {
+      'GET /api/stardive/status': async () => send(res, 200, await starDive.status()),
+      'GET /api/stardive/windows': async () => send(res, 200, await starDive.listWindows()),
+      'GET /api/stardive/history': async () => send(res, 200, starDive.getHistory({ q: u.searchParams.get('q') || '', mode: u.searchParams.get('mode') || '' })),
+      'GET /api/stardive/setup-guide': async () => send(res, 200, starDive.setupGuide()),
+      'GET /api/stardive/live/info': async () => send(res, 200, starDiveLive.info()),
+      'POST /api/stardive/live/start': async () => send(res, 200, await starDiveLive.start(JSON.parse(await readBody(req) || '{}'))),
+      'POST /api/stardive/live/audio': async () => send(res, 200, starDiveLive.pushAudio(JSON.parse(await readBody(req) || '{}'))),
+      'POST /api/stardive/live/tool-response': async () => send(res, 200, starDiveLive.sendToolResponse(JSON.parse(await readBody(req) || '{}'))),
+      'POST /api/stardive/live/stop': async () => send(res, 200, starDiveLive.stop(JSON.parse(await readBody(req) || '{}'))),
+      'POST /api/stardive/settings': async () => send(res, 200, await starDive.updateSettings(JSON.parse(await readBody(req) || '{}'))),
+      'POST /api/stardive/observe': async () => send(res, 200, await starDive.observe(JSON.parse(await readBody(req) || '{}'))),
+      'POST /api/stardive/plan': async () => send(res, 200, await starDive.plan(JSON.parse(await readBody(req) || '{}'))),
+      'POST /api/stardive/approve': async () => send(res, 200, await starDive.approve(JSON.parse(await readBody(req) || '{}'))),
+      'POST /api/stardive/stop': async () => send(res, 200, await starDive.stop()),
+      'POST /api/stardive/history/clear': async () => send(res, 200, starDive.clearHistory(JSON.parse(await readBody(req) || '{}'))),
+    }[req.method + ' ' + u.pathname];
+    if (!sr) return send(res, 404, { error: 'not found' });
+    try { return await sr(); } catch (e) { if (!res.headersSent) return send(res, 400, { error: e.message }); return; }
+  }
   const be = u.searchParams.get('backend') || req.headers['x-cs-backend'];
   if (be === 'dsh') {
     const rk = (req.method === 'HEAD' ? 'GET' : req.method) + ' ' + u.pathname;
@@ -1406,4 +1433,4 @@ http.createServer(async (req, res) => {
   try { await h(u, res, req); }
   catch (e) { if (!res.headersSent) send(res, 502, { error: e.message }); }
 }).listen(PORT, '127.0.0.1', () => (readStudioPrefs().backend==='genspark'&&warmTranscripts(8)) || console.log('Claw 会话管理器: http://127.0.0.1:' + PORT));
-for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => dshBackend.shutdown().finally(() => process.exit(0)));
+for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { starDiveLive.shutdown(); dshBackend.shutdown().finally(() => process.exit(0)); });
