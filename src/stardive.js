@@ -497,12 +497,41 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
 
   function pickObserveWindow(wins, preferred) {
     const list = Array.isArray(wins) ? wins : [];
+    const skipTitle = /StatusBarWnd|EAWorkWindow|DDPM|Windows 输入体验|Program Manager|Shell Handwriting|^wv_\d+$/i;
+    const skipApp = /DDPM\.Subagent|DDPM-NKVM|wetype_update|TextInputHost|msedgewebview2/i;
+    const isReal = w => w && w.pid && w.window_id && w.title && w.minimized !== true && !skipTitle.test(String(w.title)) && !skipApp.test(String(w.app_name || ''));
+    const real = list.filter(isReal);
+    // Prefer topmost real window by z_index (captures modal dialogs / popups sitting above main window).
+    const sorted = real.slice().sort((a, b) => (Number(b.z_index) || 0) - (Number(a.z_index) || 0));
     if (preferred && preferred.pid && preferred.window_id) {
-      const hit = list.find(w => Number(w.pid) === Number(preferred.pid) && Number(w.window_id) === Number(preferred.window_id));
+      const hit = sorted.find(w => Number(w.pid) === Number(preferred.pid) && Number(w.window_id) === Number(preferred.window_id));
       if (hit) return hit;
     }
-    const skip = /StatusBarWnd|Windows 输入体验|Program Manager|Shell Handwriting/i;
-    return list.find(w => w && w.pid && w.window_id && w.title && !skip.test(w.title)) || list.find(w => w && w.pid && w.window_id) || null;
+    return sorted[0] || list.find(w => w && w.pid && w.window_id && w.title && w.minimized !== true && !skipTitle.test(String(w.title))) || list[0] || null;
+  }
+
+  function selectPlannerElements(elements, maxTotal = 120) {
+    const list = Array.isArray(elements) ? elements : [];
+    const modalRoleRx = /dialog|alert|sheet|popup|menu/i;
+    const actionLabelRx = /关闭|取消|确认|确定|稍后|以后|跳过|知道了|不再提示|同意|拒绝|允许|继续|完成|close|cancel|confirm|ok|later|skip|dismiss|got it|allow|deny|done|not now|×|✕/i;
+    const interactiveRoleRx = /button|edit|textfield|input|combobox|checkbox|radio|tabitem|menuitem|hyperlink|link/i;
+    const tier1 = [], tier2 = [], tier3 = [];
+    for (const e of list) {
+      if (!e) continue;
+      const role = String(e.role || '');
+      const label = String(e.label || '');
+      if (modalRoleRx.test(role) || (interactiveRoleRx.test(role) && actionLabelRx.test(label))) tier1.push(e);
+      else if (interactiveRoleRx.test(role)) tier2.push(e);
+      else tier3.push(e);
+    }
+    return [...tier1, ...tier2, ...tier3].slice(0, maxTotal).map((e, i) => ({
+      i: i + 1,
+      role: e.role,
+      label: e.label,
+      value: e.value,
+      actions: e.actions,
+      frame: e.frame,
+    }));
   }
 
   async function observe({ includeScreenshot = true } = {}) {
@@ -551,6 +580,109 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
     return { ok: true, ...lastSnapshot };
   }
 
+  let vertexTokenCache = { token: '', expAt: 0 };
+  async function getVertexToken() {
+    const now = Date.now();
+    if (vertexTokenCache.token && now < vertexTokenCache.expAt - 60000) return vertexTokenCache.token;
+    const credPath = String(process.env.GOOGLE_APPLICATION_CREDENTIALS || '').trim();
+    if (!credPath || !fs.existsSync(credPath)) throw Error('GOOGLE_APPLICATION_CREDENTIALS 不可用');
+    const cred = JSON.parse(fs.readFileSync(credPath, 'utf8'));
+    let params;
+    if (cred.type === 'service_account') {
+      const iat = Math.floor(now / 1000), b64u = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+      const hdr = b64u({ alg: 'RS256', typ: 'JWT' });
+      const pay = b64u({ iss: cred.client_email, scope: 'https://www.googleapis.com/auth/cloud-platform', aud: 'https://oauth2.googleapis.com/token', iat, exp: iat + 3600 });
+      const sig = crypto.createSign('RSA-SHA256').update(hdr + '.' + pay).sign(cred.private_key, 'base64url');
+      params = new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: hdr + '.' + pay + '.' + sig });
+    } else if (cred.type === 'authorized_user') {
+      params = new URLSearchParams({ client_id: cred.client_id, client_secret: cred.client_secret, refresh_token: cred.refresh_token, grant_type: 'refresh_token' });
+    } else {
+      throw Error('不支持的 Vertex 凭据类型');
+    }
+    const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: params });
+    const j = await r.json();
+    if (!r.ok || !j.access_token) throw Error('获取 Vertex token 失败 (' + r.status + ')');
+    vertexTokenCache = { token: j.access_token, expAt: now + (Number(j.expires_in) || 3500) * 1000 };
+    return vertexTokenCache.token;
+  }
+
+  function buildPlannerPrompt({ instruction, mode, snap }) {
+    const compactEls = selectPlannerElements(snap.elements, 120);
+    const isDesktop = snap.shareScope === 'desktop';
+    return [
+      '你是 StarDive 桌面控制规划器。只输出一个合法 JSON 对象（不要额外解释文字）。',
+      '当前模式：' + mode + '（guide=只标注说明不生成steps; dry-run=预演计划不执行; background=仅允许UIA后台动作 observe/fill/click/expect/wait; foreground=允许全桌面激活/坐标点击/键盘/滚动）。',
+      isDesktop ? ('共享范围：整个 Windows 桌面（不限单窗口；当前采集窗口：' + JSON.stringify(snap.activeWindow || {}) + '）。可全局使用 clickAt/key/scroll/type，或用 activate 并传 pid/window_id 切换任意窗口。') : ('目标窗口：' + JSON.stringify(snap.target || {})),
+      (snap.activeWindow && snap.activeWindow.bounds) ? ('坐标约束：clickAt 的 x,y 必须是屏幕绝对像素坐标（当前窗口 bounds=' + JSON.stringify(snap.activeWindow.bounds) + '，x 范围 ' + snap.activeWindow.bounds.x + '..' + (snap.activeWindow.bounds.x + snap.activeWindow.bounds.width) + '，y 范围 ' + snap.activeWindow.bounds.y + '..' + (snap.activeWindow.bounds.y + snap.activeWindow.bounds.height) + '）；严禁输出 0-1000 归一化坐标！若控件列表已有 frame，直接取 frame 中心点（加上窗口左上角 x,y 偏移）。') : '坐标约束：clickAt 的 x,y 必须是真实像素坐标，严禁输出 0-1000 归一化坐标！',
+      isDesktop && Array.isArray(snap.windows) && snap.windows.length ? ('当前可见窗口列表：' + JSON.stringify(snap.windows.slice(0, 25))) : '',
+      '用户指令：' + instruction,
+      '可见控件列表（已优先保留弹窗/关闭/确认/稍后等关键按钮，frame 为像素坐标）：' + JSON.stringify(compactEls),
+      '输出 JSON schema：',
+      '{"explanation":"简短中文说明","annotations":[{"kind":"box|circle|arrow|line|spotlight","num":1,"label":"标注文字","x":0,"y":0,"width":80,"height":32}],"steps":[{"op":"click|fill|clickAt|type|key|scroll|wait|expect|activate","label":"控件名","pid":0,"window_id":0,"desktop":true,"value":"输入值","text":"键入文本","x":0,"y":0,"key":"Enter","modifiers":[],"direction":"down","amount":3,"reason":"步骤原因","risk":"low|medium|high"}]}',
+      '弹窗与同名按钮规则：若截图里有模态弹窗（例如 Edge「使用推荐的浏览器设置」、权限/确认/更新弹窗），关闭时必须优先点击弹窗自己的「稍后设置 / 取消 / 知道了 / × / 关闭」，绝对不要误点主窗口右上角的关闭按钮！当界面上存在多个同名「关闭」按钮或弹窗按钮不在控件列表首位时，务必使用 op:"clickAt" 并按截图/控件 frame 中心点给出精确 x,y 坐标（或先试 key:"Escape"）。',
+      '语音容错规则：指令来自语音识别，可能有同音误差（如「Edge 浏览器」被识别成「台式浏览器」、「设置/推荐弹窗」被识别成「配置栏弹窗」），请结合截图与当前窗口列表智能推断真实意图。',
+      '按键规则：Windows 上若目标应用不在当前可见窗口列表中，用 key:"Escape", modifiers:["ctrl"]（等价 Win 键打开开始菜单）→ wait(400) → type 应用名 → wait(300) → key:"Enter" 启动；严禁单独传 key:"Meta"/"Win"/"Super"/"Cmd"；字母/数字/Enter/Escape/Tab/Space/Backspace/Delete/Home/End/Up/Down/Left/Right/F1-F12 可用，修饰键用 ctrl/shift/alt/meta。',
+      mode === 'guide' ? '注意：guide 模式下 steps 必须为空数组 []，重点给出精确 annotations。' : '',
+    ].filter(Boolean).join('\n');
+  }
+
+  async function planWithVertexFast({ instruction, mode, snap, model, abortCtx }) {
+    const project = String(process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT || '').trim();
+    if (!project) throw Error('未配置 GOOGLE_CLOUD_PROJECT');
+    const loc = String(process.env.STARDIVE_PLANNER_LOCATION || process.env.GOOGLE_CLOUD_LOCATION || 'global').trim();
+    const rawModel = String(model || 'auto').trim();
+    const modelId = (rawModel && rawModel !== 'auto' && rawModel.startsWith('google-vertex/'))
+      ? rawModel.slice('google-vertex/'.length)
+      : String(process.env.STARDIVE_PLANNER_MODEL || 'gemini-helium').trim();
+    const tok = await getVertexToken();
+    const host = loc === 'global' ? 'aiplatform.googleapis.com' : (loc + '-aiplatform.googleapis.com');
+    const url = 'https://' + host + '/v1/projects/' + project + '/locations/' + loc + '/publishers/google/models/' + modelId + ':generateContent';
+    const parts = [{ text: buildPlannerPrompt({ instruction, mode, snap }) }];
+    if (snap.imageDataUrl && snap.imageDataUrl.startsWith('data:image/') && !snap.imageDataUrl.startsWith('data:image/svg+xml')) {
+      const m = snap.imageDataUrl.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/i);
+      if (m && m[2].length < 6.8e6) parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
+    }
+    const reqCtrl = new AbortController();
+    const onParentAbort = () => reqCtrl.abort();
+    abortCtx.controller.signal.addEventListener('abort', onParentAbort, { once: true });
+    const reqTm = setTimeout(() => reqCtrl.abort(), 18000);
+    let r;
+    try {
+      r = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + tok, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            maxOutputTokens: 768,
+            thinkingConfig: { thinkingLevel: 'minimal' },
+          },
+        }),
+        signal: reqCtrl.signal,
+      });
+    } catch (fe) {
+      if (abortCtx.controller.signal.aborted) throw Error('已手动停止');
+      if (fe && fe.name === 'AbortError') throw Error('Vertex 规划超时（18s）');
+      throw fe;
+    } finally {
+      clearTimeout(reqTm);
+      abortCtx.controller.signal.removeEventListener('abort', onParentAbort);
+    }
+    const j = await r.json();
+    if (!r.ok) throw Error('Vertex fast planner HTTP ' + r.status + ': ' + ((j && j.error && j.error.message) || 'error'));
+    const reply = (j.candidates && j.candidates[0] && j.candidates[0].content && Array.isArray(j.candidates[0].content.parts))
+      ? j.candidates[0].content.parts.filter(p => p && typeof p.text === 'string').map(p => p.text).join('\n')
+      : '';
+    const parsed = extractJsonObject(reply);
+    if (!parsed || typeof parsed !== 'object') {
+      return { explanation: String(reply || '模型未返回结构化 JSON').slice(0, 1200), annotations: [], steps: [], planner: modelId };
+    }
+    const steps = mode === 'guide' ? [] : (Array.isArray(parsed.steps) ? parsed.steps.slice(0, 16) : []);
+    const annotations = Array.isArray(parsed.annotations) ? parsed.annotations.slice(0, 20) : [];
+    return { explanation: String(parsed.explanation || ''), annotations, steps, planner: 'vertex-fast/' + modelId };
+  }
+
   async function planWithGateway({ instruction, mode, snap, model, abortCtx }) {
     if (!newBackend || typeof newBackend.call !== 'function') {
       throw Error('OpenClaw 网关不可用，无法调用在线模型规划');
@@ -564,31 +696,22 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
       const d = await newBackend.call('sessions.describe', { key }, 10000);
       s = (d && (d.session || d)) || null;
     } catch {}
-    if (model && model !== 'auto' && s) {
+    const PREFERRED_AUTO_MODELS = ['google-vertex/gemini-helium', 'google-vertex/gemini-2.5-flash', 'google-vertex/gemini-4-hydrogen'];
+    let resolvedModel = (model && model !== 'auto') ? model : '';
+    if (!resolvedModel) {
       try {
-        await newBackend.call('sessions.patch', { key, model, expectedSessionId: s.sessionId }, 15000);
+        const ml = await newBackend.call('models.list', {}, 8000);
+        const avail = ((ml && ml.models) || []).filter(m => m && m.available !== false).map(m => m.provider + '/' + m.id);
+        resolvedModel = PREFERRED_AUTO_MODELS.find(id => avail.includes(id)) || avail.find(id => id.startsWith('google-vertex/')) || '';
+      } catch {}
+      if (!resolvedModel) resolvedModel = 'google-vertex/gemini-helium';
+    }
+    if (resolvedModel && s) {
+      try {
+        await newBackend.call('sessions.patch', { key, model: resolvedModel, expectedSessionId: s.sessionId }, 15000);
       } catch {}
     }
-    const compactEls = (snap.elements || []).slice(0, 60).map((e, i) => ({
-      i: i + 1,
-      role: e.role,
-      label: e.label,
-      value: e.value,
-      actions: e.actions,
-      frame: e.frame,
-    }));
-    const isDesktop = snap.shareScope === 'desktop';
-    const prompt = [
-      '你是 StarDive 桌面控制规划器。只输出一个合法 JSON 对象（不要额外解释文字）。',
-      '当前模式：' + mode + '（guide=只标注说明不生成steps; dry-run=预演计划不执行; background=仅允许UIA后台动作 observe/fill/click/expect/wait; foreground=允许全桌面激活/坐标点击/键盘/滚动）。',
-      isDesktop ? ('共享范围：整个 Windows 桌面（不限单窗口；当前采集窗口：' + JSON.stringify(snap.activeWindow || {}) + '）。可全局使用 clickAt/key/scroll/type，或用 activate 并传 pid/window_id 切换任意窗口。') : ('目标窗口：' + JSON.stringify(snap.target || {})),
-      isDesktop && Array.isArray(snap.windows) && snap.windows.length ? ('当前可见窗口列表：' + JSON.stringify(snap.windows.slice(0, 25))) : '',
-      '用户指令：' + instruction,
-      '可见控件列表（frame 为像素坐标）：' + JSON.stringify(compactEls),
-      '输出 JSON schema：',
-      '{"explanation":"简短中文说明","annotations":[{"kind":"box|circle|arrow|line|spotlight","num":1,"label":"标注文字","x":0,"y":0,"width":80,"height":32}],"steps":[{"op":"click|fill|clickAt|type|key|scroll|wait|expect|activate","label":"控件名","pid":0,"window_id":0,"desktop":true,"value":"输入值","text":"键入文本","x":0,"y":0,"key":"Enter","direction":"down","amount":3,"reason":"步骤原因","risk":"low|medium|high"}]}',
-      mode === 'guide' ? '注意：guide 模式下 steps 必须为空数组 []，重点给出精确 annotations。' : '',
-    ].filter(Boolean).join('\n');
+    const prompt = buildPlannerPrompt({ instruction, mode, snap });
 
     const runId = 'sd-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex');
     abortCtx.sessionKey = key;
@@ -657,7 +780,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
 
     const parsed = extractJsonObject(reply);
     if (!parsed || typeof parsed !== 'object') {
-      return { explanation: String(reply || '模型未返回结构化 JSON').slice(0, 1200), annotations: [], steps: [], planner: model || 'gateway' };
+      return { explanation: String(reply || '模型未返回结构化 JSON').slice(0, 1200), annotations: [], steps: [], planner: resolvedModel || model || 'gateway' };
     }
     const steps = mode === 'guide' ? [] : (Array.isArray(parsed.steps) ? parsed.steps.slice(0, 16) : []);
     const annotations = Array.isArray(parsed.annotations) ? parsed.annotations.slice(0, 20) : [];
@@ -665,7 +788,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
       explanation: String(parsed.explanation || ''),
       annotations,
       steps,
-      planner: model || 'gateway',
+      planner: resolvedModel || model || 'gateway',
     };
   }
 
@@ -707,13 +830,55 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
         else if (op === 'click') { body.label = step.label; body.deliveryMode = mode === 'foreground' ? 'foreground' : 'background'; }
         else if (op === 'clickAt') { body.x = Number(step.x); body.y = Number(step.y); body.button = step.button || 'left'; body.count = Number(step.count) || 1; }
         else if (op === 'type') { body.text = String(step.text ?? ''); body.deliveryMode = 'foreground'; body.desktop = useDesktop || !!step.desktop; }
-        else if (op === 'key') { body.key = String(step.key || ''); body.modifiers = Array.isArray(step.modifiers) ? step.modifiers : undefined; body.desktop = useDesktop || !!step.desktop; }
+        else if (op === 'key') {
+          let rawKey = String(step.key || step.keys || '').trim();
+          let mods = Array.isArray(step.modifiers) ? step.modifiers.map(m => String(m).trim().toLowerCase()).filter(Boolean) : [];
+          const chordParts = rawKey.split('+').map(s => s.trim()).filter(Boolean);
+          if (chordParts.length > 1) {
+            rawKey = chordParts.pop();
+            mods.unshift(...chordParts.map(m => m.toLowerCase()));
+          }
+          const modAlias = { control: 'ctrl', ctrl: 'ctrl', shift: 'shift', alt: 'alt', menu: 'alt', option: 'alt', win: 'meta', windows: 'meta', super: 'meta', meta: 'meta', cmd: 'meta', command: 'meta' };
+          mods = [...new Set(mods.map(m => modAlias[m] || m))];
+          const lowKey = rawKey.toLowerCase();
+          // Standalone Meta/Win isn't accepted by cua-flow KEY_ALIASES; Ctrl+Escape is Windows' native Start Menu key.
+          if (['meta', 'win', 'windows', 'super', 'cmd', 'command', 'lwin', 'rwin'].includes(lowKey)) {
+            if (!mods.length) {
+              rawKey = 'Escape';
+              mods = ['ctrl'];
+            } else {
+              throw Error('无法单独发送系统键 ' + rawKey + '，请改用 Ctrl+Escape 或 Win+S');
+            }
+          }
+          body.key = rawKey;
+          body.modifiers = mods.length ? mods : undefined;
+          body.desktop = useDesktop || !!step.desktop;
+        }
         else if (op === 'scroll') { body.direction = step.direction || 'down'; body.amount = Number(step.amount) || 3; body.desktop = useDesktop || !!step.desktop; }
         else if (op === 'expect') { body.text = String(step.text || ''); }
-        else if (op === 'wait') { body.ms = Math.min(2000, Number(step.ms) || 300); }
+        else if (op === 'wait') { body.ms = Math.min(2000, Number(step.ms || step.amount) || 300); }
         else if (op === 'activate') { body.pid = stepPid; body.window_id = stepWid; if (step.titleMatch) body.titleMatch = String(step.titleMatch); }
         else if (op === 'refresh') { body.op = 'observe'; }
-        res = await cuaCall(body, 12000, signal);
+        const needsFocus = mode === 'foreground' && !useDesktop && stepPid && stepWid && ['clickAt', 'click', 'type', 'key'].includes(op);
+        if (needsFocus) {
+          try { await cuaCall({ op: 'activate', pid: stepPid, window_id: stepWid }, 6000, signal); } catch {}
+          await new Promise(r => setTimeout(r, 180));
+        }
+        try {
+          res = await cuaCall(body, 12000, signal);
+        } catch (e) {
+          if (needsFocus && /foreground_unavailable/i.test(String(e && e.message || ''))) {
+            try { await cuaCall({ op: 'activate', pid: stepPid, window_id: stepWid }, 6000, signal); } catch {}
+            await new Promise(r => setTimeout(r, 250));
+            try {
+              res = await cuaCall(body, 12000, signal);
+            } catch (e2) {
+              throw Error('目标窗口未能在前台获得焦点（可能被系统/管理员窗口遮挡，请先手动切到目标窗口再试）：' + String((e2 && e2.message) || e2));
+            }
+          } else {
+            throw e;
+          }
+        }
       }
       receipts.push({
         index: i + 1,
@@ -749,16 +914,26 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
     const abortCtx = { id, controller: new AbortController(), sessionKey: '', sessionId: '', runId: '', stopped: false };
     activeAbort = abortCtx;
 
+    let planOut = null;
     try {
       const snap = await observe({ includeScreenshot: true });
       if (abortCtx.stopped) throw Error('已手动停止');
       const useLocal = d.settings.useMock && (useLocalFixturePlanner || d.settings.model === 'local-fixture');
-      let planOut;
       if (useLocal) {
         planOut = localFixturePlan(clean, snap);
       } else {
         try {
-          planOut = await planWithGateway({ instruction: clean, mode, snap, model: d.settings.model, abortCtx });
+          const wantFast = (!d.settings.model || d.settings.model === 'auto' || String(d.settings.model).startsWith('google-vertex/'));
+          if (wantFast) {
+            try {
+              planOut = await planWithVertexFast({ instruction: clean, mode, snap, model: d.settings.model, abortCtx });
+            } catch (fastErr) {
+              if (abortCtx.stopped) throw fastErr;
+              planOut = await planWithGateway({ instruction: clean, mode, snap, model: d.settings.model, abortCtx });
+            }
+          } else {
+            planOut = await planWithGateway({ instruction: clean, mode, snap, model: d.settings.model, abortCtx });
+          }
         } catch (e) {
           if (abortCtx.stopped) throw e;
           if (d.settings.useMock) {
@@ -837,12 +1012,12 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
         title: clean,
         mode,
         target,
-        model: d.settings.model,
+        model: (planOut && planOut.planner) || d.settings.model,
         isMock: !!d.settings.useMock,
         status: stopped ? 'stopped' : 'error',
-        explanation: stopped ? '任务已手动停止（已执行动作不会自动撤销）。' : '',
-        annotations: [],
-        steps: [],
+        explanation: stopped ? '任务已手动停止（已执行动作不会自动撤销）。' : ((planOut && planOut.explanation) || ''),
+        annotations: (planOut && planOut.annotations) || [],
+        steps: (planOut && Array.isArray(planOut.steps)) ? planOut.steps : [],
         approvedActions: [],
         receipts: [],
         error: stopped ? '' : String((e && e.message) || e),
@@ -981,5 +1156,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
     setupGuide,
     _redactStep: redactStep,
     _validateStepsForMode: validateStepsForMode,
+    _pickObserveWindow: pickObserveWindow,
+    _selectPlannerElements: selectPlannerElements,
   };
 };

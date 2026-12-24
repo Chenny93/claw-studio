@@ -21,6 +21,7 @@ const todoStore = require('./todos')({ dataDir: C.DATA_DIR, newBackend });
 const xPicksStore = require('./x-picks')({ dataDir: C.DATA_DIR });
 const starDive = require('./stardive')({ dataDir: C.DATA_DIR, newBackend });
 const starDiveLive = require('./stardive-live')();
+const upgradeMonitor = require('./upgrade-monitor').createUpgradeMonitor({ runtimeDir: C.RUNTIME_DIR, dataDir: C.DATA_DIR, studioDir: __dirname });
 const UPLOADS = path.join(C.DATA_DIR, 'uploads');
 const META = path.join(C.DATA_DIR, 'meta.json');
 const GSK_PKG = path.join(C.CLAW_ROOT, 'bundled-resources', 'openclaw', 'node_modules', '@genspark', 'cli', 'package.json');
@@ -592,7 +593,7 @@ function readBody(req) { return new Promise((r, j) => { const ch = []; req.on('d
 const safeName = n => String(n || 'file').replace(/[\\/:*?"<>|\r\n]/g, '_').slice(-120);
 
 // ---- 前端版本号：index.html + secretscan.js 的内容哈希（mtime 变了才重算）----
-const FRONT_FILES = ['index.html', 'secretscan.js', 'rulecheck.js'];
+const FRONT_FILES = ['index.html', 'secretscan.js', 'rulecheck.js', 'stardive-pcm-worklet.js'];
 let frontBuild = { key: '', hash: '' };
 function frontHash() {
   const key = FRONT_FILES.map(f => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch { return 0; } }).join('|');
@@ -1389,6 +1390,7 @@ http.createServer(async (req, res) => {
   }
   if (req.method === 'GET' && u.pathname === '/rulecheck.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(path.join(__dirname, 'rulecheck.js'))); }
   if (req.method === 'GET' && u.pathname === '/secretscan.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(path.join(__dirname, 'secretscan.js'))); }
+  if ((req.method === 'GET' || req.method === 'HEAD') && u.pathname === '/stardive-pcm-worklet.js') { const body = fs.readFileSync(path.join(__dirname, 'stardive-pcm-worklet.js')); res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store' }); return res.end(req.method === 'HEAD' ? undefined : body); }
   if (req.method === 'GET' && u.pathname === '/favicon.ico') { try { res.writeHead(200, { 'Content-Type': 'image/x-icon' }); return res.end(fs.readFileSync(path.join(__dirname, 'app', 'icon.ico'))); } catch {} }
   // 后端切换：backend=new 走独立官方 OpenClaw；backend=dsh 走 DeepSeek Harness（均不依赖 Genspark Claw）
   if (req.method === 'GET' && u.pathname === '/api/genteam/artifact') return serveGenteamArtifact(u, res);
@@ -1415,6 +1417,33 @@ http.createServer(async (req, res) => {
     }[req.method + ' ' + u.pathname];
     if (!sr) return send(res, 404, { error: 'not found' });
     try { return await sr(); } catch (e) { if (!res.headersSent) return send(res, 400, { error: e.message }); return; }
+  }
+  if (u.pathname.startsWith('/api/upgrades/')) {
+    const ur = {
+      'GET /api/upgrades/status': async () => send(res, 200, upgradeMonitor.getStatus()),
+      'POST /api/upgrades/check': async () => send(res, 200, await upgradeMonitor.check({ force: true })),
+      'POST /api/upgrades/analyze': async () => { const b = JSON.parse(await readBody(req) || '{}'); send(res, 200, await upgradeMonitor.reanalyze(b.component || 'all')); },
+      'POST /api/upgrades/run': async () => {
+        const b = JSON.parse(await readBody(req) || '{}');
+        send(res, 200, upgradeMonitor.startRun({
+          component: b.component || 'all',
+          force: Boolean(b.force),
+          applyIfAvailable: b.applyIfAvailable !== false,
+          checkOnly: Boolean(b.checkOnly),
+        }));
+      },
+      'POST /api/upgrades/ack': async () => {
+        const b = JSON.parse(await readBody(req) || '{}');
+        send(res, 200, upgradeMonitor.ack(b.id || 'all'));
+      },
+      'POST /api/upgrades/config': async () => {
+        const b = JSON.parse(await readBody(req) || '{}');
+        send(res, 200, { ok: true, config: upgradeMonitor.saveConfig(b) });
+      },
+      'GET /api/upgrades/log': async () => send(res, 200, upgradeMonitor.getLogTail(Number(u.searchParams.get('lines') || 120))),
+    }[req.method + ' ' + u.pathname];
+    if (!ur) return send(res, 404, { error: 'not found' });
+    try { return await ur(); } catch (e) { if (!res.headersSent) return send(res, 400, { error: e.message }); return; }
   }
   const be = u.searchParams.get('backend') || req.headers['x-cs-backend'];
   if (be === 'dsh') {

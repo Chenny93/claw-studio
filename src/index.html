@@ -895,7 +895,70 @@ body:not(.be-new) #sideChatBtn,body:not(.be-new) .ops [data-op="side"]{display:n
 .sd-win:hover{border-color:var(--sd-link)}
 .sd-hist-item{border:1px solid var(--sd-bd);border-radius:12px;padding:10px 12px;background:var(--sd-surface);margin-bottom:8px}
 .sd-code{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;background:var(--sd-bg);border:1px solid var(--sd-bd);border-radius:8px;padding:8px 10px;white-space:pre-wrap;word-break:break-all}
+body.sd-banner-mode>#side,body.sd-banner-mode>#main,body.sd-banner-mode>.modal:not(#sdModal){display:none!important}
+body.sd-banner-mode #sdModal{display:flex!important;padding:0;background:var(--sd-bg);align-items:stretch;justify-content:stretch}
+body.sd-banner-mode #sdModal .sd-card{width:100vw;height:100vh;border-radius:0;border:none;box-shadow:none}
+body.sd-banner-mode .sd-tabs,body.sd-banner-mode #sdCloseBtn,body.sd-banner-mode .sd-toolbar,body.sd-banner-mode .sd-stage-wrap,body.sd-banner-mode #sdPopBtn,body.sd-banner-mode #sdPipBtn{display:none!important}
+body.sd-banner-mode .sd-body{padding:8px 10px;gap:8px;justify-content:space-between}
+body.sd-banner-mode .sd-hdr{padding:7px 10px;gap:6px}
+body.sd-banner-mode .sd-island{padding:8px 10px;gap:6px}
+body.sd-banner-mode #sdFullBtn{display:inline-flex!important}
 
+
+/* ---------- 版本升级监控看板 & 居中总结卡片 ---------- */
+#upgSide{margin:4px 14px 0;height:34px;text-align:left;border:1px solid var(--bd);background:var(--panel);color:var(--fg);border-radius:9px;font:inherit;font-size:12px;padding:0 10px;cursor:pointer;display:flex;align-items:center;gap:6px}
+#upgSide:hover{background:var(--hov);border-color:var(--acc)}
+#upgSide .sp{flex:1}
+#upgSideN{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:rgba(99,102,241,.16);color:var(--acc);font-size:11px;font-weight:700;display:none;align-items:center;justify-content:center}
+#upgSideN.unread{background:rgba(16,185,129,.18);color:#059669}
+#upgSideN.warn{background:rgba(245,158,11,.2);color:#d97706}
+#upgDashModal{z-index:48}
+#upgAvailModal{z-index:60;background:rgba(10,10,14,.55)}
+#upgAvailModal .card{width:min(700px,94vw);border:1px solid var(--warn);box-shadow:0 24px 70px rgba(0,0,0,.36)}
+#upgSummaryModal{z-index:62;background:rgba(10,10,14,.58)}
+#upgSummaryModal .card{width:min(680px,94vw);border:1px solid var(--acc);box-shadow:0 24px 70px rgba(0,0,0,.38)}
+.upg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin:12px 0}
+.upg-box{border:1px solid var(--bd);border-radius:12px;padding:14px;background:var(--bg);min-width:0;overflow:hidden;overflow-wrap:anywhere;word-break:break-word}
+.upg-box-hd{display:flex;align-items:center;gap:8px;margin-bottom:6px;min-width:0}
+.upg-box-hd b{font-size:14.5px;flex:1;min-width:0}
+.upg-badge{font-size:11px;padding:2px 8px;border-radius:999px;font-weight:700;white-space:nowrap;flex-shrink:0}
+.upg-badge.ok{background:rgba(16,185,129,.16);color:#059669}
+.upg-badge.avail{background:rgba(245,158,11,.18);color:#d97706}
+.upg-badge.bad{background:rgba(239,68,68,.16);color:#dc2626}
+.upg-badge.info{background:var(--sel);color:var(--acc)}
+.upg-ver{font-size:13px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--fg);margin:2px 0 6px}
+.upg-meta{font-size:12px;color:var(--mut);line-height:1.5;overflow-wrap:anywhere;word-break:break-word}
+.upg-headline{margin:8px 0;padding:8px 10px;border-radius:9px;background:var(--panel);border:1px solid var(--bd);font-size:12.5px;font-weight:600;color:var(--fg);line-height:1.5}
+.upg-pills{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 8px}
+.upg-pill{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--bd);background:var(--panel);color:var(--fg2)}
+.upg-an-det{margin:6px 0;border:1px solid var(--bd);border-radius:9px;background:var(--panel);padding:6px 10px;font-size:12px}
+.upg-an-det summary{cursor:pointer;font-weight:600;color:var(--fg);user-select:none}
+.upg-an-list{margin:6px 0 2px;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.upg-an-item{font-size:12px;line-height:1.5;padding:6px 8px;border-radius:7px;background:var(--bg);border:1px solid var(--bd2);overflow-wrap:anywhere;word-break:break-word}
+.upg-an-item .t{font-weight:600;color:var(--fg)}
+.upg-an-item .d{font-size:11.5px;color:var(--fg2);margin-top:2px}
+.upg-tag{display:inline-block;font-size:10.5px;padding:0 6px;border-radius:5px;margin-left:5px;font-weight:600;background:var(--sel);color:var(--acc)}
+.upg-tag.hi{background:rgba(239,68,68,.14);color:#dc2626}.upg-tag.md{background:rgba(245,158,11,.16);color:#d97706}.upg-tag.lo{background:rgba(16,185,129,.14);color:#059669}
+.upg-ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);margin:10px 0;font-size:12.5px}
+.upg-ctrl select{height:30px;border:1px solid var(--bd);border-radius:8px;background:var(--panel);color:var(--fg);padding:0 8px;font-size:12.5px}
+.upg-runbar{border:1px solid var(--acc);background:var(--sel);color:var(--fg);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:12.5px;display:none;align-items:center;gap:10px}
+.upg-runbar .spin{width:14px;height:14px;border:2px solid var(--acc);border-top-color:transparent;border-radius:50%;animation:upgSpin .8s linear infinite;flex-shrink:0}
+@keyframes upgSpin{to{transform:rotate(360deg)}}
+.upg-sec{margin:12px 0;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg)}
+.upg-sec h4{margin:0 0 6px;font-size:12.5px;color:var(--fg);display:flex;align-items:center;gap:6px}
+.upg-sec ul{margin:0;padding-left:18px;font-size:12.5px;color:var(--fg2);line-height:1.55}
+.upg-sec li{margin:2px 0}
+.upg-tests{display:flex;flex-direction:column;gap:5px;margin-top:4px}
+.upg-test-row{display:flex;align-items:flex-start;gap:8px;font-size:12px;padding:5px 8px;border-radius:7px;background:var(--panel);border:1px solid var(--bd2)}
+.upg-test-row .st{font-weight:700;flex-shrink:0}
+.upg-test-row .st.ok{color:#059669}.upg-test-row .st.bad{color:#dc2626}
+.upg-hist-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--bd);border-radius:9px;margin:6px 0;background:var(--panel);cursor:pointer;font-size:12.5px;transition:border-color .15s}
+.upg-hist-row:hover{border-color:var(--acc)}
+.upg-hist-row .grow{flex:1;min-width:0}
+.upg-hist-row .sub{font-size:11.5px;color:var(--mut)}
+.upg-log{margin-top:10px;font-size:11.5px}
+.upg-log pre{max-height:220px;overflow:auto;background:var(--code);padding:10px;border-radius:8px;white-space:pre-wrap;word-break:break-all;margin:6px 0 0;font-size:11px;line-height:1.45}
+.upg-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 22px 18px;border-top:1px solid var(--bd);position:sticky;bottom:0;background:var(--panel)}
 </style></head><body>
 <button id="mmenubtn" type="button" aria-label="打开会话列表" title="会话列表">☰</button>
 <div id="sideoverlay"></div>
@@ -910,6 +973,7 @@ body:not(.be-new) #sideChatBtn,body:not(.be-new) .ops [data-op="side"]{display:n
   <button id="todoSide" hidden title="跨会话待办清单">✅ 待办清单 <span id="todoSideN"></span></button>
   <button id="xpicksSide" title="X Curated Picks 痛点精选看板">🐦 X 精选 <span id="xpicksSideN"></span></button>
   <button id="stardiveSide" title="StarDive · 远程 Windows 控屏与语音控制台"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5C6.8 4.8 12.8 3.2 17.5 5.5C15.6 5.6 13.8 6.4 12.5 7.8C10.5 6.9 7.9 7.4 6.5 9.5Z" fill="#006781"/><path d="M19.5 14.5C17.2 19.2 11.2 20.8 6.5 18.5C8.4 18.4 10.2 17.6 11.5 16.2C13.5 17.1 16.1 16.6 17.5 14.5Z" fill="#005D78"/><circle cx="12" cy="12" r="2.6" fill="#48DAF5"/></svg><span>StarDive</span><span id="stardiveDot"></span></button>
+  <button id="upgSide" title="OpenClaw & DeepSeekHarness 版本升级监控看板与总结卡片"><span>🔄</span><span>升级监控</span><span class="sp"></span><span id="upgSideN"></span></button>
   <div id="filters"><button data-f="all" class="on">全部</button><button data-f="chat">对话</button><button data-f="archive" hidden>归档</button><button data-f="pinned">置顶</button><button data-f="unnamed">未命名</button><button data-f="cron">定时</button><button data-f="sub">子任务</button><button id="batchbtn" hidden type="button" title="批量选择会话">☑ 批量</button></div>
   <div id="batchbar" hidden><span id="batchCount">已选 0</span><button data-ba="archive">归档</button><button data-ba="unarchive">取消归档</button><button data-ba="delete">删除</button><button id="batchOff">退出</button></div>
   <select id="groupSel" hidden title="按分组筛选"></select>
@@ -1008,6 +1072,48 @@ body:not(.be-new) #sideChatBtn,body:not(.be-new) .ops [data-op="side"]{display:n
   <div class="uh"><div class="logo">🦞</div><div><b>Genspark Claw 有新版本</b><small id="updv"></small></div></div>
   <p id="updp"></p>
   <div class="ua"><button class="sec" id="updlater">稍后</button><button class="pbtn" id="updgo">立即升级</button></div></div>
+
+<div class="modal" id="upgDashModal"><div class="card">
+  <div class="mh"><h3>🔄 版本升级监控看板（OpenClaw & DeepSeekHarness）</h3><button class="tb" id="upgCheckBtn">立即巡检</button><button class="tb" id="upgRunAllBtn">全部升级并回归</button><button class="ib" id="upgDashClose">✕</button></div>
+  <div class="mb">
+    <div id="upgRunBar" class="upg-runbar"><span class="spin"></span><span id="upgRunMsg">流水线运行中…</span></div>
+    <div class="upg-ctrl">
+      <label>DSH 通道：<select id="upgDshCh"><option value="latest">latest（推荐）</option><option value="next">next</option><option value="alpha">alpha</option></select></label>
+      <label>新特性策略：<select id="upgPolicy"><option value="safe_auto">安全分级+自动测试（推荐）</option><option value="upgrade_only">仅升级+验证，特性手动确认</option></select></label>
+      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="upgAutoChk"> 每 6 小时自动升级</label>
+      <span style="flex:1"></span>
+      <span id="upgLastChk" style="color:var(--mut);font-size:11.5px">尚未巡检</span>
+    </div>
+    <div class="upg-grid" id="upgCards"></div>
+    <div class="upg-sec">
+      <h4>🗂️ 升级历史（点击条目打开居中总结卡片）</h4>
+      <div id="upgHistList" class="upg-meta">暂无升级记录</div>
+    </div>
+    <details class="upg-log" id="upgLogDet">
+      <summary style="cursor:pointer;color:var(--mut);font-weight:600">📜 查看升级流水线日志尾部</summary>
+      <pre id="upgLogPre">加载中…</pre>
+    </details>
+  </div>
+</div></div>
+
+<div class="modal" id="upgAvailModal"><div class="card">
+  <div class="mh"><h3 id="upgAvailTitle">🚀 发现新版本</h3><span class="upg-badge avail">待确认升级</span><button class="ib" id="upgAvailClose" title="稍后提醒">✕</button></div>
+  <div class="mb" id="upgAvailBody"></div>
+  <div class="upg-foot">
+    <button class="tb" id="upgAvailDashBtn">打开监控看板</button>
+    <button class="tb" id="upgAvailLaterBtn">稍后提醒（6小时后）</button>
+    <button class="pbtn" id="upgAvailGoBtn" style="height:34px;padding:0 16px">确认升级</button>
+  </div>
+</div></div>
+
+<div class="modal" id="upgSummaryModal"><div class="card">
+  <div class="mh"><h3 id="upgSumTitle">✨ 版本升级总结</h3><span id="upgSumBadge" class="upg-badge ok">通过</span><button class="ib" id="upgSumClose" title="关闭（仍保持未读，可在看板重新查看）">✕</button></div>
+  <div class="mb" id="upgSumBody"></div>
+  <div class="upg-foot">
+    <button class="tb" id="upgSumDashBtn">打开监控看板</button>
+    <button class="pbtn" id="upgSumAckBtn" style="height:34px;padding:0 16px">知道了（标记已读）</button>
+  </div>
+</div></div>
 <div class="modal" id="fv"><div class="card">
   <div class="mh"><h3 id="fvt"></h3><button class="tb" id="fvopen" title="用系统默认程序打开">↗ 打开</button><button class="tb" id="fvdir" title="在资源管理器中显示">📂 位置</button><button class="tb" id="fvdl" title="下载一份副本">⬇ 下载</button><button class="ib" id="fvclose">✕</button></div>
   <div id="fvb"></div>
@@ -1112,6 +1218,9 @@ body:not(.be-new) #sideChatBtn,body:not(.be-new) .ops [data-op="side"]{display:n
       <button type="button" class="sd-tab" data-sd-tab="history">任务记录</button>
       <button type="button" class="sd-tab" data-sd-tab="settings">模型与语音</button>
     </div>
+    <button type="button" class="sd-btn" id="sdPipBtn" style="display:none" title="置顶浮窗（始终显示在最前端，类似官方 StarDive 横幅）">📌 置顶浮窗</button>
+    <button type="button" class="sd-btn" id="sdPopBtn" title="打开独立系统弹窗（切标签页/关标签页不受影响）">🗗 独立浮窗</button>
+    <button type="button" class="sd-btn" id="sdFullBtn" style="display:none" title="打开完整 StarDive 控制台">↗ 完整</button>
     <button type="button" class="sd-btn bad" id="sdStopBtn" title="停止当前任务（或连按两次 Esc）">■ 停止</button>
     <button type="button" class="sd-btn" id="sdCloseBtn" title="关闭">✕</button>
   </div>
@@ -4154,6 +4263,7 @@ $('#nbx').onclick=()=>{nbDismissed=$('#newbuild').dataset.b||'';$('#newbuild').s
     $('#ocupdp').textContent='Claw Studio 没有在 40 秒内回来，请手动从桌面图标重新打开。';}
   async function check(force){try{info=await (await fetch('/api/oc-update'+(force?'?force=1':''))).json();}catch{return;}
     if(render()){if(info.status&&(info.status.state==='running'||info.status.state==='rolling-back')){clearTimeout(poll);poll=setTimeout(()=>check(),4000);}return;}
+    if(document.getElementById('upgAvailModal')){box.style.display='none';return;} // superseded by centered #upgAvailModal
     if(!info.available||snoozed(info.latest)){box.style.display='none';return;}
     $('#ocupdv').textContent=info.current+'  →  '+info.latest;
     $('#ocupdp').textContent='升级只影响「新」后端（独立 OpenClaw，D:\\claw-runtime），Genspark Claw 不受影响。升级前自动备份；任何一步失败都会自动回滚到旧版。升级期间新后端会暂停 1–5 分钟。';
@@ -4556,7 +4666,7 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     'background':'后台模式：仅对已绑定窗口直接执行 UIA 后台操作（免逐次确认）',
     'foreground':'前台模式：直接执行真实键鼠控制（免逐次确认，连按两次 Esc 急停）'
   };
-  const sdEl=id=>document.getElementById(id);
+  const sdEl=id=>document.getElementById(id)||(sd.pipWin&&!sd.pipWin.closed&&sd.pipWin.document.getElementById(id))||null;
   const sdApi=async(p,body)=>api(p,body);
   function sdSetTab(tab){
     document.querySelectorAll('[data-sd-tab]').forEach(b=>b.classList.toggle('on',b.dataset.sdTab===tab));
@@ -4783,6 +4893,8 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     const sid=sd.liveSid;
     sd.voiceActive=false;sd.listening=false;sd.liveSid='';sd.livePcmQueue=[];sd.liveInputText='';sd.liveDispatched=false;
     if(sd.liveEs){try{sd.liveEs.close();}catch{}sd.liveEs=null;}
+    if(sd.liveWorklet){try{sd.liveWorklet.port.postMessage({type:'flush'});}catch{}try{sd.liveWorklet.disconnect();}catch{}sd.liveWorklet=null;}
+    if(sd.liveMuteGain){try{sd.liveMuteGain.disconnect();}catch{}sd.liveMuteGain=null;}
     if(sd.liveProc){try{sd.liveProc.disconnect();}catch{}sd.liveProc=null;}
     if(sd.liveSrc){try{sd.liveSrc.disconnect();}catch{}sd.liveSrc=null;}
     if(sd.liveStream){try{sd.liveStream.getTracks().forEach(t=>t.stop());}catch{}sd.liveStream=null;}
@@ -4819,7 +4931,7 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
       sd.liveSid=startRes.sid;sd.liveModel=startRes.model||'';sd.liveLocation=startRes.location||'';
       const es=new EventSource('/api/stardive/live/events?sid='+encodeURIComponent(sd.liveSid));
       sd.liveEs=es;
-      es.addEventListener('ready',()=>{sd.listening=true;sdVoiceSyncBtn();sdShowReceipt('🎙 Vertex Gemini Live 已连接（<code>'+esc(sd.liveModel)+'</code> · '+esc(sd.liveLocation)+'）— 直接说中文、英文或中英混说即可。');});
+      es.addEventListener('ready',()=>{sd.listening=true;sdVoiceSyncBtn();sdShowReceipt('🎙 Vertex Gemini Live 已连接（<code>'+esc(sd.liveModel)+'</code> · '+esc(sd.liveLocation)+' · '+esc(sd.liveAudioEngine||'AudioWorklet')+'）— 直接说中文、英文或中英混说即可。');});
       es.addEventListener('input_transcript',ev=>{try{const d=JSON.parse(ev.data||'{}');if(!d.text)return;sd.liveInputText+=d.text;if(sdEl('sdInput'))sdEl('sdInput').value=sd.liveInputText.trim();}catch{}});
       es.addEventListener('output_transcript',ev=>{try{const d=JSON.parse(ev.data||'{}');if(d.text&&sdEl('sdSnapMeta'))sdEl('sdSnapMeta').textContent='Live: '+d.text.slice(0,60);}catch{}});
       es.addEventListener('audio_out',ev=>{try{const d=JSON.parse(ev.data||'{}');if(d.data)sdPlayPcm24k(d.data);}catch{}});
@@ -4830,9 +4942,23 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
       const AC=window.AudioContext||window.webkitAudioContext;
       const ctx=new AC({sampleRate:16000});if(ctx.state==='suspended')await ctx.resume();sd.liveCtx=ctx;
       const src=ctx.createMediaStreamSource(stream);sd.liveSrc=src;
-      const proc=ctx.createScriptProcessor(4096,1,1);sd.liveProc=proc;
-      proc.onaudioprocess=e=>{if(!sd.voiceActive||!sd.liveSid)return;const f16=sdDownsampleTo16k(e.inputBuffer.getChannelData(0),ctx.sampleRate);sd.livePcmQueue.push(sdFloatToPcm16Bytes(f16));if(sd.livePcmQueue.length>24)sd.livePcmQueue.splice(0,sd.livePcmQueue.length-24);sdFlushLivePcm();};
-      src.connect(proc);proc.connect(ctx.destination);
+      let usedWorklet=false;
+      if(ctx.audioWorklet&&typeof AudioWorkletNode!=='undefined'){
+        try{
+          await ctx.audioWorklet.addModule('/stardive-pcm-worklet.js');
+          if(!sd.voiceActive){try{ctx.close();}catch{}return;}
+          const node=new AudioWorkletNode(ctx,'stardive-pcm-processor',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
+          const mute=ctx.createGain();mute.gain.value=0;
+          node.port.onmessage=ev=>{if(!sd.voiceActive||!sd.liveSid||!ev.data)return;sd.livePcmQueue.push(new Uint8Array(ev.data));if(sd.livePcmQueue.length>32)sd.livePcmQueue.splice(0,sd.livePcmQueue.length-32);sdFlushLivePcm();};
+          src.connect(node);node.connect(mute);mute.connect(ctx.destination);
+          sd.liveWorklet=node;sd.liveMuteGain=mute;usedWorklet=true;sd.liveAudioEngine='AudioWorklet';
+        }catch{usedWorklet=false;}
+      }
+      if(!usedWorklet){
+        const proc=ctx.createScriptProcessor(4096,1,1);sd.liveProc=proc;
+        proc.onaudioprocess=e=>{if(!sd.voiceActive||!sd.liveSid)return;const f16=sdDownsampleTo16k(e.inputBuffer.getChannelData(0),ctx.sampleRate);sd.livePcmQueue.push(sdFloatToPcm16Bytes(f16));if(sd.livePcmQueue.length>24)sd.livePcmQueue.splice(0,sd.livePcmQueue.length-24);sdFlushLivePcm();};
+        src.connect(proc);proc.connect(ctx.destination);sd.liveAudioEngine='ScriptProcessor(fallback)';
+      }
       sd.listening=true;sdVoiceSyncBtn();
     }catch(err){sdStopVoice(false);toast('启动 Vertex Gemini Live 失败：'+((err&&err.message)||err));}
   }
@@ -4889,6 +5015,44 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
   if(sdEl('sdInput'))sdEl('sdInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();sdRunPlan();}});
   if(sdEl('sdStopBtn'))sdEl('sdStopBtn').onclick=sdStop;
   if(sdEl('sdMicBtn'))sdEl('sdMicBtn').onclick=sdToggleMic;
+  if(sdEl('sdPopBtn'))sdEl('sdPopBtn').onclick=()=>{const qs='?stardive=banner'+(typeof BACKEND!=='undefined'&&BACKEND!=='genspark'?'&backend='+encodeURIComponent(BACKEND):'');const w=window.open('/'+qs,'stardive_banner','popup=yes,width=640,height=230,left=120,top=80');if(!w)toast('浏览器拦截了弹窗，请允许本页弹出窗口');};
+  if(sdEl('sdFullBtn'))sdEl('sdFullBtn').onclick=()=>{const qs=(typeof BACKEND!=='undefined'&&BACKEND!=='genspark'?'?backend='+encodeURIComponent(BACKEND):'');window.open('/'+qs,'claw_studio_full');};
+  if(sdEl('sdPipBtn')&&'documentPictureInPicture' in window){
+    sdEl('sdPipBtn').style.display='inline-flex';
+    sdEl('sdPipBtn').onclick=async()=>{
+      try{
+        if(sd.pipWin&&!sd.pipWin.closed){sd.pipWin.focus();return;}
+        const pip=await window.documentPictureInPicture.requestWindow({width:580,height:210});
+        sd.pipWin=pip;
+        const island=document.querySelector('#sdModal .sd-island');
+        const receipt=sdEl('sdReceipt');
+        const approve=sdEl('sdApproveBox');
+        const placeholder=document.createElement('div');
+        if(island&&island.parentNode)island.parentNode.insertBefore(placeholder,island);
+        const stEl=pip.document.createElement('style');
+        stEl.textContent=Array.from(document.querySelectorAll('style')).map(x=>x.textContent).join('\n')+'body{margin:0;padding:8px;background:var(--sd-bg,#15191C);color:var(--sd-fg,#F6F7F5);font-family:system-ui,sans-serif;display:flex;flex-direction:column;gap:6px}.sd-island{border:1px solid var(--sd-bd,#3D3D3C);border-radius:14px;padding:8px;background:var(--sd-surface,#1D2225)}';
+        pip.document.head.appendChild(stEl);
+        pip.document.documentElement.dataset.theme=document.documentElement.dataset.theme||document.body.dataset.theme||'';
+        if(approve)pip.document.body.appendChild(approve);
+        if(receipt)pip.document.body.appendChild(receipt);
+        if(island)pip.document.body.appendChild(island);
+        pip.addEventListener('pagehide',()=>{
+          if(placeholder.parentNode){
+            if(approve)placeholder.parentNode.insertBefore(approve,placeholder);
+            if(receipt)placeholder.parentNode.insertBefore(receipt,placeholder);
+            if(island)placeholder.parentNode.insertBefore(island,placeholder);
+            placeholder.remove();
+          }
+          sd.pipWin=null;
+        });
+        toast('已打开置顶浮窗（始终显示在所有窗口最前端）');
+      }catch(err){toast('无法打开置顶浮窗：'+((err&&err.message)||err));}
+    };
+  }
+  if(new URLSearchParams(location.search).get('stardive')==='banner'){
+    document.body.classList.add('sd-banner-mode');
+    setTimeout(()=>sdOpen(),120);
+  }
   if(sdEl('sdModeRail'))sdEl('sdModeRail').addEventListener('click',async e=>{
     const b=e.target.closest('[data-sd-mode]');if(!b)return;
     const mode=b.dataset.sdMode;
@@ -4939,6 +5103,374 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     sd.escAt=now;
   });
   setTimeout(sdLoadStatus,1200);
+})();
+
+// ===================== OpenClaw & DeepSeekHarness 升级监控看板与居中总结卡片 =====================
+(function initUpgradeMonitorUi(){
+  const uEl = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtTime = iso => { if (!iso) return '—'; try { return new Date(iso).toLocaleString('zh-CN', { hour12: false }); } catch { return String(iso); } };
+  const fmtDur = ms => { if (!Number.isFinite(ms)) return '—'; const s = Math.max(1, Math.round(ms / 1000)); return s >= 60 ? Math.floor(s / 60) + '分' + (s % 60) + '秒' : s + '秒'; };
+  const compLabel = c => c === 'openclaw' ? '🦞 OpenClaw' : '🧠 DeepSeekHarness';
+  const statusInfo = s => s === 'passed' ? { cls: 'ok', tx: '全部通过' } : s === 'rolled_back' ? { cls: 'avail', tx: '已自动回滚' } : { cls: 'bad', tx: '升级失败' };
+
+  let state = null;
+  let pollTimer = null;
+  let activeSumItem = null;
+  let activeAvailKey = null;
+  let autoPopupPausedIds = new Set();
+  const SNOOZE_PREFIX = 'cs.upg.snooze.';
+  const SNOOZE_MS = 6 * 3600e3;
+  const isAvailSnoozed = (comp, ver) => {
+    try { return Number(localStorage.getItem(SNOOZE_PREFIX + comp + '@' + ver) || 0) > Date.now(); } catch { return false; }
+  };
+  const snoozeAvail = (comp, ver) => {
+    try { localStorage.setItem(SNOOZE_PREFIX + comp + '@' + ver, String(Date.now() + SNOOZE_MS)); } catch {}
+  };
+
+  async function uApi(url, body) {
+    const opts = body !== undefined ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
+    const r = await fetch(url, opts);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    return j;
+  }
+
+  function updateBadge(st) {
+    const b = uEl('upgSideN');
+    if (!b || !st) return;
+    if (st.unreadCount > 0) {
+      b.textContent = String(st.unreadCount);
+      b.className = 'unread';
+      b.style.display = 'inline-flex';
+      b.title = st.unreadCount + ' 条升级总结待查看';
+    } else if (st.pendingUpdates > 0) {
+      b.textContent = String(st.pendingUpdates);
+      b.className = 'warn';
+      b.style.display = 'inline-flex';
+      b.title = st.pendingUpdates + ' 个组件有新版本可升级';
+    } else {
+      b.style.display = 'none';
+      b.className = '';
+    }
+  }
+
+  const cleanTxt = s => String(s == null ? '' : s).replace(/<[^>]+>/g, '').replace(/\[([^\]]+)\]\((https?:\/\/[^)]+|#[^)]+)\)/g, '$1').replace(/https?:\/\/\S+/g, '').trim();
+  const impTag = imp => imp === '高' ? '<span class="upg-tag hi">高</span>' : imp === '中' ? '<span class="upg-tag md">中</span>' : imp === '低' ? '<span class="upg-tag lo">低</span>' : '';
+
+  function renderAnalysisSections(an, { openDefault = false } = {}) {
+    if (!an) return '<div class="upg-meta" style="margin-top:6px">尚未生成深度交叉分析，点击下方「深度分析」即可对照 Claw Studio 现有模块生成中文解读。</div>';
+    const mkObjs = (arr, extraFn) => (arr && arr.length)
+      ? '<ul class="upg-an-list">' + arr.map(x => '<li class="upg-an-item"><div class="t">' + esc(cleanTxt(x.title)) + (extraFn ? extraFn(x) : '') + '</div>' + (x.detail ? '<div class="d">' + esc(cleanTxt(x.detail)) + '</div>' : '') + '</li>').join('') + '</ul>'
+      : '';
+    const perf = an.performance || [], bugs = an.bugFixes || [], app = an.studioApplicable || [], risk = an.breakingOrRisk || [];
+    const parts = [];
+    if (an.headline) parts.push('<div class="upg-headline">' + esc(cleanTxt(an.headline)) + '</div>');
+    const pills = [];
+    if (an.versionsCovered && an.versionsCovered.length) pills.push('<span class="upg-pill">涵盖 ' + esc(an.versionsCovered.length) + ' 个版本</span>');
+    if (perf.length) pills.push('<span class="upg-pill">⚡ 性能 ' + perf.length + '</span>');
+    if (bugs.length) pills.push('<span class="upg-pill">🐞 修复 ' + bugs.length + '</span>');
+    if (app.length) pills.push('<span class="upg-pill">✨ 可接入 ' + app.length + '</span>');
+    if (risk.length) pills.push('<span class="upg-pill" style="color:#dc2626;border-color:rgba(239,68,68,.35)">⚠ 风险 ' + risk.length + '</span>');
+    if (pills.length) parts.push('<div class="upg-pills">' + pills.join('') + '</div>');
+
+    if (perf.length) parts.push('<details class="upg-an-det"' + (openDefault ? ' open' : '') + '><summary>⚡ 性能与稳定性改进（' + perf.length + '）</summary>' + mkObjs(perf, x => impTag(x.impact)) + '</details>');
+    if (bugs.length) parts.push('<details class="upg-an-det"' + (openDefault ? ' open' : '') + '><summary>🐞 与 Claw Studio 相关的 Bug 修复（' + bugs.length + '）</summary>' + mkObjs(bugs, x => impTag(x.impact)) + '</details>');
+    if (app.length) parts.push('<details class="upg-an-det" open><summary>✨ 可接入 Claw Studio 的新功能与增强（' + app.length + '）</summary>' + mkObjs(app, x => (x.area ? '<span class="upg-tag">' + esc(cleanTxt(x.area)) + '</span>' : '') + (x.mode ? '<span class="upg-tag lo">' + esc(cleanTxt(x.mode)) + '</span>' : '')) + '</details>');
+    if (risk.length) parts.push('<details class="upg-an-det" open><summary style="color:#dc2626">⚠️ 破坏性变更与升级注意事项（' + risk.length + '）</summary><ul class="upg-an-list">' + risk.map(x => '<li class="upg-an-item">' + esc(cleanTxt(x)) + '</li>').join('') + '</ul></details>');
+    if (an.upcomingPreview) parts.push('<div class="upg-meta" style="margin-top:6px;padding:6px 8px;border-radius:7px;background:var(--panel);border:1px dashed var(--bd)"><b>其他通道预览：</b>' + esc(cleanTxt(an.upcomingPreview)) + '</div>');
+    if (an.irrelevantSummary) parts.push('<div class="upg-meta" style="margin-top:6px">🔇 已过滤无关变更：' + esc(cleanTxt(an.irrelevantSummary)) + '</div>');
+    return parts.join('');
+  }
+
+  function renderCards(st) {
+    const wrap = uEl('upgCards');
+    if (!wrap || !st || !st.components) return;
+    const rows = ['openclaw', 'dsh'].map(key => {
+      const c = st.components[key] || {};
+      const badge = c.error
+        ? '<span class="upg-badge bad">检查失败</span>'
+        : c.available
+          ? '<span class="upg-badge avail">有新版本</span>'
+          : '<span class="upg-badge ok">已是最新</span>';
+      const relUrl = c.release && c.release.url ? ' · <a href="' + esc(c.release.url) + '" target="_blank" rel="noopener" style="color:var(--acc);text-decoration:none">官方文档 ↗</a>' : '';
+      const srcTag = c.analysis && c.analysis.source && c.analysis.source !== 'fallback' ? ' · 深度比对（' + esc(c.analysis.source) + '）' : '';
+      const tagsHint = key === 'dsh' && c.distTags && Object.keys(c.distTags).length
+        ? '<div class="upg-meta" style="margin-top:2px">通道版本：' + Object.entries(c.distTags).map(([k, v]) => esc(k + '=' + v)).join(' · ') + '</div>'
+        : '';
+      return '<div class="upg-box">'
+        + '<div class="upg-box-hd"><b>' + compLabel(key) + '</b>' + badge + '</div>'
+        + '<div class="upg-ver">' + esc(c.current || '?') + (c.latest ? '  →  ' + esc(c.latest) : '') + '</div>'
+        + '<div class="upg-meta">通道：<b>' + esc(c.channel || 'latest') + '</b>' + srcTag + relUrl + (c.error ? '<br><span style="color:#dc2626">' + esc(c.error) + '</span>' : '') + '</div>'
+        + tagsHint
+        + renderAnalysisSections(c.analysis, { openDefault: false })
+        + '<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">'
+        + '<button class="tb" data-upg-one="' + key + '"' + (c.available ? '' : ' disabled') + '>' + (c.available ? '升级并回归测试' : '当前无需升级') + '</button>'
+        + '<button class="tb" data-upg-an="' + key + '">重新深度分析</button>'
+        + '</div></div>';
+    }).join('');
+    wrap.innerHTML = rows;
+  }
+
+  function renderHistory(st) {
+    const el = uEl('upgHistList');
+    if (!el) return;
+    const hist = (st && st.history) || [];
+    if (!hist.length) { el.innerHTML = '<div class="upg-meta">暂无升级记录。首次升级通过 E2E 回归后，总结卡片会自动在此保留并居中弹出。</div>'; return; }
+    el.innerHTML = hist.map(item => {
+      const si = statusInfo(item.status);
+      return '<div class="upg-hist-row" data-upg-hist="' + esc(item.id) + '">'
+        + '<div class="grow"><b>' + compLabel(item.component) + ' ' + esc(item.from || '?') + ' → ' + esc(item.to || '?') + '</b>'
+        + (item.unread ? ' <span class="upg-badge info">未读</span>' : '')
+        + '<div class="sub">' + fmtTime(item.at) + ' · 耗时 ' + fmtDur(item.durationMs) + (item.policy === 'safe_auto' ? ' · 安全自动特性' : ' · 仅升级') + '</div></div>'
+        + '<span class="upg-badge ' + si.cls + '">' + si.tx + '</span>'
+        + '</div>';
+    }).join('');
+  }
+
+  function renderDash() {
+    if (!state) return;
+    const cfg = state.config || {};
+    if (uEl('upgDshCh')) uEl('upgDshCh').value = cfg.dshChannel || 'latest';
+    if (uEl('upgPolicy')) uEl('upgPolicy').value = cfg.featurePolicy || 'safe_auto';
+    if (uEl('upgAutoChk')) uEl('upgAutoChk').checked = cfg.autoUpgrade !== false;
+    if (uEl('upgLastChk')) uEl('upgLastChk').textContent = state.checkedAtIso ? ('上次巡检：' + fmtTime(state.checkedAtIso)) : '尚未巡检';
+    const rs = state.runState;
+    const bar = uEl('upgRunBar');
+    if (bar) {
+      if (rs && rs.state === 'running' && !rs.stale) {
+        bar.style.display = 'flex';
+        uEl('upgRunMsg').textContent = rs.message || ('正在运行：' + (rs.phase || ''));
+      } else {
+        bar.style.display = 'none';
+      }
+    }
+    const busy = Boolean(rs && rs.state === 'running' && !rs.stale);
+    if (uEl('upgRunAllBtn')) uEl('upgRunAllBtn').disabled = busy;
+    if (uEl('upgCheckBtn')) uEl('upgCheckBtn').disabled = busy;
+    renderCards(state);
+    renderHistory(state);
+  }
+
+  function openSummary(item) {
+    if (!item) return;
+    activeSumItem = item;
+    const si = statusInfo(item.status);
+    uEl('upgSumTitle').textContent = compLabel(item.component) + ' 升级总结（' + (item.from || '?') + ' → ' + (item.to || '?') + '）';
+    const badge = uEl('upgSumBadge');
+    badge.className = 'upg-badge ' + si.cls;
+    badge.textContent = si.tx;
+    const rel = item.releaseUrl ? ' · <a href="' + esc(item.releaseUrl) + '" target="_blank" rel="noopener" style="color:var(--acc)">官方 Release ↗</a>' : '';
+    const mkList = (arr, empty) => arr && arr.length ? '<ul>' + arr.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '<div class="upg-meta">' + empty + '</div>';
+    const testsHtml = item.tests && item.tests.length
+      ? '<div class="upg-tests">' + item.tests.map(t => '<div class="upg-test-row"><span class="st ' + (t.ok ? 'ok' : 'bad') + '">' + (t.ok ? '✓' : '✗') + '</span><div><b>' + esc(t.name) + '</b><div class="upg-meta">' + esc(t.detail || '') + '</div></div></div>').join('') + '</div>'
+      : '<div class="upg-meta">无测试明细</div>';
+    uEl('upgSumBody').innerHTML =
+      '<div class="upg-meta" style="margin-bottom:10px">时间：' + fmtTime(item.at) + ' · 耗时：' + fmtDur(item.durationMs) + ' · 通道：' + esc(item.channel || 'latest') + rel + (item.backup ? '<br>备份路径：<code>' + esc(item.backup) + '</code>' : '') + '</div>'
+      + (item.error ? '<div class="upg-sec" style="border-color:rgba(239,68,68,.4)"><h4 style="color:#dc2626">⚠️ 异常信息</h4><div class="upg-meta" style="color:var(--fg)">' + esc(item.error) + (item.rolledBack ? '（已自动回滚至 ' + esc(item.from || '') + '）' : '') + '</div></div>' : '')
+      + (item.analysis ? '<div class="upg-sec"><h4>🧠 用户级深度交叉分析（对照 Claw Studio 现有功能）</h4>' + renderAnalysisSections(item.analysis, { openDefault: true }) + '</div>' : '<div class="upg-sec"><h4>📝 更新要点</h4>' + mkList((item.highlights || []).map(cleanTxt), '无额外说明') + '</div>')
+      + '<div class="upg-sec"><h4>⚡ 已自动应用的安全特性</h4>' + mkList((item.autoApplied || []).map(cleanTxt), '本次未自动启用额外特性') + '</div>'
+      + '<div class="upg-sec"><h4>👀 待你确认的 UI / 代码新特性</h4>' + mkList((item.reviewRequired || []).map(cleanTxt), '暂无需要手动确认的破坏性或 UI 新特性') + '</div>'
+      + '<div class="upg-sec"><h4>🧪 E2E 与回归测试结果</h4>' + testsHtml + '</div>';
+    const ackBtn = uEl('upgSumAckBtn');
+    ackBtn.style.display = item.unread ? '' : 'none';
+    ackBtn.disabled = false;
+    uEl('upgSummaryModal').style.display = 'flex';
+  }
+
+  function openAvail(c) {
+    if (!c) return;
+    activeAvailKey = c.component;
+    uEl('upgAvailTitle').textContent = '🚀 发现 ' + compLabel(c.component) + ' 新版本（' + (c.current || '?') + ' → ' + (c.latest || '?') + '）';
+    const rel = c.release && c.release.url ? ' · <a href="' + esc(c.release.url) + '" target="_blank" rel="noopener" style="color:var(--acc)">官方文档 ↗</a>' : '';
+    const note = c.component === 'openclaw'
+      ? '确认后将自动备份、升级 OpenClaw、执行 doctor/config 校验、重启网关并跑全量单测与 E2E 回归（失败自动回滚）；升级期间网关会短暂重启。'
+      : '确认后将自动备份 dsh-pkg、升级 @deepseek-ai/dsh、修复权限与缓存安全校验并跑全量单测与 E2E 回归（失败自动回滚）。';
+    uEl('upgAvailBody').innerHTML =
+      '<div class="upg-meta" style="margin-bottom:8px">通道：<b>' + esc(c.channel || 'latest') + '</b>' + rel + '<br>' + note + '</div>'
+      + renderAnalysisSections(c.analysis, { openDefault: true });
+    const go = uEl('upgAvailGoBtn');
+    go.disabled = false;
+    go.textContent = '确认升级';
+    uEl('upgAvailModal').style.display = 'flex';
+  }
+
+  function maybeAutoPopup() {
+    if (!state) return;
+    const sumOpen = uEl('upgSummaryModal').style.display === 'flex';
+    const availOpen = uEl('upgAvailModal').style.display === 'flex';
+    // Priority 1: completed upgrade summary card
+    if (state.unread && state.unread.length) {
+      if (sumOpen) return;
+      const next = state.unread.find(x => x && !autoPopupPausedIds.has(x.id));
+      if (next) {
+        if (availOpen) uEl('upgAvailModal').style.display = 'none';
+        openSummary(next);
+        return;
+      }
+    }
+    // Priority 2: new version available confirmation card (skip if running or snoozed)
+    const running = state.runState && state.runState.state === 'running' && !state.runState.stale;
+    if (sumOpen || availOpen || running) return;
+    const comps = state.components || {};
+    for (const key of ['openclaw', 'dsh']) {
+      const c = comps[key];
+      if (!c || !c.available || !c.latest) continue;
+      const tok = key + '@' + c.latest;
+      if (autoPopupPausedIds.has(tok) || isAvailSnoozed(key, c.latest)) continue;
+      openAvail(c);
+      return;
+    }
+  }
+
+  async function refresh() {
+    try {
+      state = await uApi('/api/upgrades/status');
+      updateBadge(state);
+      renderDash();
+      maybeAutoPopup();
+      clearTimeout(pollTimer);
+      const running = state.runState && state.runState.state === 'running' && !state.runState.stale;
+      pollTimer = setTimeout(refresh, running ? 4000 : 5 * 60e3);
+    } catch {
+      clearTimeout(pollTimer);
+      pollTimer = setTimeout(refresh, 5 * 60e3);
+    }
+  }
+
+  async function loadLog() {
+    try {
+      const r = await uApi('/api/upgrades/log?lines=120');
+      uEl('upgLogPre').textContent = (r.lines && r.lines.length) ? r.lines.join('\n') : '（暂无流水线日志）';
+    } catch (e) {
+      uEl('upgLogPre').textContent = '日志读取失败：' + e.message;
+    }
+  }
+
+  async function triggerRun(component, force) {
+    try {
+      await uApi('/api/upgrades/run', { component, force: Boolean(force), applyIfAvailable: true });
+      if (typeof toast === 'function') toast('已启动升级与回归测试流水线');
+      setTimeout(refresh, 800);
+    } catch (e) {
+      if (typeof toast === 'function') toast('启动失败：' + e.message);
+      else alert(e.message);
+    }
+  }
+
+  // Event bindings
+  if (uEl('upgSide')) uEl('upgSide').onclick = () => { uEl('upgDashModal').style.display = 'flex'; refresh(); if (uEl('upgLogDet').open) loadLog(); };
+  if (uEl('upgDashClose')) uEl('upgDashClose').onclick = () => { uEl('upgDashModal').style.display = 'none'; };
+  if (uEl('upgDashModal')) uEl('upgDashModal').onclick = e => { if (e.target.id === 'upgDashModal') uEl('upgDashModal').style.display = 'none'; };
+  if (uEl('upgLogDet')) uEl('upgLogDet').ontoggle = () => { if (uEl('upgLogDet').open) loadLog(); };
+
+  if (uEl('upgCheckBtn')) uEl('upgCheckBtn').onclick = async () => {
+    const btn = uEl('upgCheckBtn'); btn.disabled = true; btn.textContent = '巡检中…';
+    try { state = await uApi('/api/upgrades/check', {}); updateBadge(state); renderDash(); if (typeof toast === 'function') toast('巡检完成'); }
+    catch (e) { if (typeof toast === 'function') toast('巡检失败：' + e.message); }
+    finally { btn.disabled = false; btn.textContent = '立即巡检'; }
+  };
+  if (uEl('upgRunAllBtn')) uEl('upgRunAllBtn').onclick = () => {
+    if (!confirm('将按配置检查并升级有新版本的 OpenClaw / DeepSeekHarness，应用安全特性并执行全量 E2E 回归测试（期间可能重启网关）。确定立即运行？')) return;
+    triggerRun('all', true);
+  };
+  if (uEl('upgCards')) uEl('upgCards').onclick = async e => {
+    const ab = e.target.closest('[data-upg-an]');
+    if (ab && !ab.disabled) {
+      const comp = ab.getAttribute('data-upg-an');
+      ab.disabled = true; ab.textContent = '分析中…';
+      try { state = await uApi('/api/upgrades/analyze', { component: comp }); updateBadge(state); renderDash(); if (typeof toast === 'function') toast('已完成深度交叉分析'); }
+      catch (err) { if (typeof toast === 'function') toast('分析失败：' + err.message); }
+      finally { ab.disabled = false; ab.textContent = '重新深度分析'; }
+      return;
+    }
+    const b = e.target.closest('[data-upg-one]');
+    if (!b || b.disabled) return;
+    const comp = b.getAttribute('data-upg-one');
+    if (!confirm('确认升级 ' + compLabel(comp) + ' 并自动运行全量 E2E 回归测试（失败自动回滚）？')) return;
+    triggerRun(comp, true);
+  };
+  if (uEl('upgHistList')) uEl('upgHistList').onclick = e => {
+    const row = e.target.closest('[data-upg-hist]');
+    if (!row || !state) return;
+    const id = row.getAttribute('data-upg-hist');
+    const item = (state.history || []).find(x => x && x.id === id);
+    if (item) openSummary(item);
+  };
+
+  async function saveCfg(patch) {
+    try {
+      const r = await uApi('/api/upgrades/config', patch);
+      if (state) state.config = r.config;
+      if (patch.dshChannel) state = await uApi('/api/upgrades/check', {});
+      updateBadge(state); renderDash();
+      if (typeof toast === 'function') toast('已保存升级策略');
+    } catch (e) { if (typeof toast === 'function') toast('保存失败：' + e.message); }
+  }
+  if (uEl('upgDshCh')) uEl('upgDshCh').onchange = e => saveCfg({ dshChannel: e.target.value });
+  if (uEl('upgPolicy')) uEl('upgPolicy').onchange = e => saveCfg({ featurePolicy: e.target.value });
+  if (uEl('upgAutoChk')) uEl('upgAutoChk').onchange = e => saveCfg({ autoUpgrade: e.target.checked });
+
+  if (uEl('upgSumClose')) uEl('upgSumClose').onclick = () => {
+    if (activeSumItem) autoPopupPausedIds.add(activeSumItem.id);
+    uEl('upgSummaryModal').style.display = 'none';
+  };
+  if (uEl('upgSummaryModal')) uEl('upgSummaryModal').onclick = e => {
+    if (e.target.id === 'upgSummaryModal') {
+      if (activeSumItem) autoPopupPausedIds.add(activeSumItem.id);
+      uEl('upgSummaryModal').style.display = 'none';
+    }
+  };
+  if (uEl('upgSumDashBtn')) uEl('upgSumDashBtn').onclick = () => {
+    if (activeSumItem) autoPopupPausedIds.add(activeSumItem.id);
+    uEl('upgSummaryModal').style.display = 'none';
+    uEl('upgDashModal').style.display = 'flex';
+    refresh();
+  };
+  if (uEl('upgSumAckBtn')) uEl('upgSumAckBtn').onclick = async () => {
+    if (!activeSumItem) return;
+    uEl('upgSumAckBtn').disabled = true;
+    try {
+      await uApi('/api/upgrades/ack', { id: activeSumItem.id });
+      uEl('upgSummaryModal').style.display = 'none';
+      activeSumItem = null;
+      await refresh();
+    } catch (e) {
+      uEl('upgSumAckBtn').disabled = false;
+      if (typeof toast === 'function') toast('标记失败：' + e.message);
+    }
+  };
+
+  function dismissAvail(persistSnooze) {
+    if (state && activeAvailKey && state.components && state.components[activeAvailKey]) {
+      const c = state.components[activeAvailKey];
+      autoPopupPausedIds.add(activeAvailKey + '@' + c.latest);
+      if (persistSnooze) snoozeAvail(activeAvailKey, c.latest);
+    }
+    uEl('upgAvailModal').style.display = 'none';
+    activeAvailKey = null;
+  }
+  if (uEl('upgAvailClose')) uEl('upgAvailClose').onclick = () => dismissAvail(true);
+  if (uEl('upgAvailLaterBtn')) uEl('upgAvailLaterBtn').onclick = () => { dismissAvail(true); if (typeof toast === 'function') toast('已设为 6 小时后再提醒'); };
+  if (uEl('upgAvailModal')) uEl('upgAvailModal').onclick = e => { if (e.target.id === 'upgAvailModal') dismissAvail(true); };
+  if (uEl('upgAvailDashBtn')) uEl('upgAvailDashBtn').onclick = () => { dismissAvail(false); uEl('upgDashModal').style.display = 'flex'; refresh(); };
+  if (uEl('upgAvailGoBtn')) uEl('upgAvailGoBtn').onclick = async () => {
+    if (!activeAvailKey) return;
+    const comp = activeAvailKey;
+    const go = uEl('upgAvailGoBtn'); go.disabled = true; go.textContent = '启动中…';
+    try {
+      await uApi('/api/upgrades/run', { component: comp, force: true, applyIfAvailable: true });
+      dismissAvail(false);
+      uEl('upgDashModal').style.display = 'flex';
+      if (typeof toast === 'function') toast('已启动 ' + compLabel(comp) + ' 升级与回归测试');
+      setTimeout(refresh, 800);
+    } catch (e) {
+      go.disabled = false; go.textContent = '确认升级';
+      if (typeof toast === 'function') toast('启动失败：' + e.message);
+    }
+  };
+
+  setTimeout(refresh, 2500);
 })();
 
 </script></body></html>
