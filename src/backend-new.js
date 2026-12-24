@@ -1,5 +1,5 @@
 // 新版后端适配层：官方 OpenClaw（独立运行时，默认 D:\claw-runtime，网关 28816）
-// 只在用户切换到「官方 OpenClaw」后端时生效；Genspark Claw 后端代码完全不受影响。
+// 独立官方 OpenClaw（新版）后端适配层。
 const fs = require('fs'), path = require('path'), { pathToFileURL } = require('url');
 const platform = require('./platform'), { splitAttached, resolveImagePath, fileSizeOrNull } = require('./attach');
 
@@ -41,7 +41,6 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
     return {
       runtimeDir, port, installed: available(),
       openclaw: rd(path.join(runtimeDir, 'openclaw', 'node_modules', 'openclaw', 'package.json')),
-      gsk: rd(path.join(runtimeDir, 'gsk', 'node_modules', '@genspark', 'cli', 'package.json')),
     };
   }
   async function status() {

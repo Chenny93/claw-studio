@@ -1066,7 +1066,7 @@ body.sd-banner-mode #sdFullBtn{display:inline-flex!important}
 <div id="stban"><span id="stbt"></span><button class="tb on" id="stbo">查看</button><button class="ib" id="stbx">✕</button></div>
 <div id="ocupd"><button class="ib x" id="ocupdx" title="稍后提醒">✕</button>
     <div class="uh"><div class="logo">🦞</div><div><b>官方 OpenClaw 有新版本</b><small id="ocupdv"></small></div></div>
-    <p id="ocupdp">升级只影响「新」后端（独立 OpenClaw，D:\claw-runtime），Genspark Claw 不受影响。升级前自动备份；任何一步失败都会自动回滚到旧版。</p>
+    <p id="ocupdp">升级只影响独立 OpenClaw 后端。升级前自动备份；任何一步失败都会自动回滚到旧版。</p>
     <div class="ua"><button class="sec" id="ocupdlater">稍后</button><button class="pbtn" id="ocupdgo">升级</button></div></div>
   <div id="upd"><button class="ib x" id="updx" title="稍后提醒">✕</button>
   <div class="uh"><div class="logo">🦞</div><div><b>Genspark Claw 有新版本</b><small id="updv"></small></div></div>
@@ -1391,17 +1391,16 @@ const hm=t=>t?new Date(t).toLocaleTimeString('zh-CN',{hour12:false,hour:'2-digit
 const rel=t=>{if(!t)return'';const d=new Date(t),n=new Date();const days=Math.floor((new Date(n.toDateString())-new Date(d.toDateString()))/864e5);return days===0?hm(t):days===1?'昨天':days<7?days+' 天前':(d.getMonth()+1)+'/'+d.getDate();};
 const title=s=>s.backend==='new'?(s.label||s.topic||s.name||(s.hasMessages===false?'空会话':s.isMain?'主会话':s.archived?'归档对话':'新对话')+' · '+fmtS(s.createdAt||s.updatedAt)):legacyTitle(s);
 const legacyTitle=s=>(s.name||s.label||(s.archived&&s.preview==='(已归档会话)'?(s.hasMessages===false?'空会话':'归档对话')+' · '+fmtS(s.createdAt||s.updatedAt):s.preview)||'(空会话)').replace(/^\s*<\d+>\.?\s*/,'');
-const BOOT=window.__CS_BOOT__||{};const VALID_BE=['genspark','new','dsh'];const BE_NAME={genspark:'Genspark Claw',new:'官方 OpenClaw（新版）',dsh:'DeepSeek Harness'};
+const BOOT=window.__CS_BOOT__||{};const VALID_BE=['new','dsh'];const BE_NAME={new:'官方 OpenClaw（新版）',dsh:'DeepSeek Harness'};
 const _savedBe=localStorage.getItem('cs.backend')||BOOT.savedBackend||'';
-let BACKEND=VALID_BE.includes(_savedBe)?_savedBe:(BOOT.newUp!==false?'new':BOOT.dshAvailable?'dsh':'genspark'),AUTO_BE_FROM=null;
-if(BACKEND==='genspark'&&BOOT.gensparkUp===false&&sessionStorage.getItem('cs.manualBe')!=='genspark'){AUTO_BE_FROM='genspark';BACKEND=BOOT.newUp?'new':(BOOT.dshAvailable?'dsh':'new');}
+let BACKEND=VALID_BE.includes(_savedBe)?_savedBe:(BOOT.newUp!==false?'new':BOOT.dshAvailable?'dsh':'new'),AUTO_BE_FROM=null;
 if(!AUTO_BE_FROM)fetch('/api/prefs',{method:'POST',body:JSON.stringify({backend:BACKEND})}).catch(()=>{});
 $('#studioBackend').textContent=BACKEND==='new'?'OpenClaw':BE_NAME[BACKEND];
 const _tt=document.getElementById('teamtool');if(_tt&&BACKEND!=='new')_tt.style.display='none';
 const _tcb=document.getElementById('teamchatbtn');if(_tcb)_tcb.hidden=BACKEND!=='new';
 const _tcs=document.getElementById('teamChatSide');if(_tcs)_tcs.hidden=BACKEND!=='new';
 const _tds=document.getElementById('todoSide');if(_tds)_tds.hidden=BACKEND!=='new';
-const withBe=p=>BACKEND!=='genspark'&&p.startsWith('/api/')?p+(p.includes('?')?'&':'?')+'backend='+BACKEND:p;
+const withBe=p=>p.startsWith('/api/')?p+(p.includes('?')?'&':'?')+'backend='+BACKEND:p;
 const _ES=window.EventSource;window.EventSource=function(u,o){return new _ES(withBe(u),o);};
 const apiInflight=new Map();
 const api=async(p,body)=>{if(!body){const k=withBe(p);if(apiInflight.has(k))return apiInflight.get(k);const pr=apiRaw(p).finally(()=>apiInflight.delete(k));apiInflight.set(k,pr);return pr;}return apiRaw(p,body);};
@@ -2744,8 +2743,8 @@ function renderMpop(){
   $('#mcount').textContent=list.length+' 个';
   let h='',g='';mkb=Math.min(mkb,Math.max(0,list.length-1));
   list.forEach((m,i)=>{const f=fam(m.id);if((mtab==='all'||mtab==='openrouter'||mtab==='requesty'||mtab==='vertex')&&!q&&f!==g){g=f;h+='<div class="mg">'+FAM[f][0]+'</div>';}
-    const prov=/^openrouter\//i.test(m.id)?'<i class="bdg">OpenRouter</i>':/^requesty\//i.test(m.id)?'<i class="bdg">Requesty</i>':/^google-vertex\//i.test(m.id)?'<i class="bdg">Vertex</i>':/^genspark-llm-proxy\//i.test(m.id)?'<i class="bdg">Genspark</i>':'';
-    const sid=m.id.replace(/^(openrouter|requesty|google-vertex|genspark-llm-proxy)\//,'');
+    const prov=/^openrouter\//i.test(m.id)?'<i class="bdg">OpenRouter</i>':/^requesty\//i.test(m.id)?'<i class="bdg">Requesty</i>':/^google-vertex\//i.test(m.id)?'<i class="bdg">Vertex</i>':'';
+    const sid=m.id.replace(/^(openrouter|requesty|google-vertex)\//,'');
     h+='<div class="mo '+(m.id===cur?'cur ':'')+(i===mkb?'kb':'')+'" data-id="'+esc(m.id)+'"><span class="mi f-'+f+'">'+FAM[f][1]+'</span><div class="mt"><b>'+esc(m.name)+'</b><span>'+(m.id===defModel?'<i class="bdg def">默认</i>':'')+prov+'<i class="bdg">'+esc(sid)+'</i>'+(m.vision===true?'<i class="bdg">看图</i>':m.vision===false?'<i class="bdg">仅文字</i>':'<i class="bdg">视觉未知</i>')+(m.tools===true?'<i class="bdg">工具</i>':m.tools===false?'<i class="bdg">无工具</i>':'')+(m.ctx?'<i class="bdg">'+ctxs(m.ctx)+' 上下文</i>':'')+'</span></div><span class="ck">'+(m.id===cur?'✓':'')+'</span></div>';});
   $('#mlist').innerHTML=h||'<div class="hint" style="padding:20px;text-align:center">没有匹配的模型</div>';
   const k=$('#mlist .mo.kb');if(k)k.scrollIntoView({block:'nearest'});
@@ -3146,7 +3145,7 @@ $('#homebtn').onclick=goHome;
 (()=>{const b=document.getElementById('mmenubtn'),ov=document.getElementById('sideoverlay');if(!b||!ov)return;b.onclick=e=>{e.stopPropagation();document.body.classList.toggle('side-open');};ov.onclick=()=>document.body.classList.remove('side-open');document.addEventListener('click',e=>{if(!document.body.classList.contains('side-open'))return;const el=e.target&&e.target.nodeType===1?e.target:e.target&&e.target.parentElement;if(!el||!el.closest)return;const it=el.closest('#list .it');if((it&&!el.closest('.acts'))||el.closest('#newbtn,#homebtn,#side .toolrow button,#side .brand .ib'))document.body.classList.remove('side-open');});})();
 // ---------- 账户 ----------
 async function loadInfo(){
-  const beRow='<div class="ln be"><span>后端</span><select id="besel" title="切换 Claw Studio 连接的后端"><option value="new">官方 OpenClaw（新版）</option><option value="dsh">DeepSeek Harness</option><option value="genspark">Genspark Claw</option></select></div>';
+  const beRow='<div class="ln be"><span>后端</span><select id="besel" title="切换 Claw Studio 连接的后端"><option value="new">官方 OpenClaw（新版）</option><option value="dsh">DeepSeek Harness</option></select></div>';
   const bindBe=()=>{const bs=$('#besel');if(bs){bs.value=BACKEND;bs.onchange=()=>{localStorage.setItem('cs.backend',bs.value);sessionStorage.setItem('cs.manualBe',bs.value);fetch('/api/prefs',{method:'POST',body:JSON.stringify({backend:bs.value})}).catch(()=>{});toast('切换到 '+(BE_NAME[bs.value]||bs.value)+'，正在重新加载…');setTimeout(()=>location.reload(),500);};}document.body.classList.toggle('be-new',BACKEND==='new');document.body.classList.toggle('be-dsh',BACKEND==='dsh');const lo=$('#logsrc option');if(lo)lo.textContent=BACKEND==='dsh'?'DeepSeek Harness 运行时':'Claw 网关（OpenClaw）';};
   try{const i=await api('/api/info');
     if(i.backend==='dsh'){
@@ -3164,14 +3163,10 @@ async function loadInfo(){
     $('#info').innerHTML=
       (i.backend==='new'?'<div class="ln"><span>费用来源</span><b>OpenClaw · USD 估算</b></div>':'<div class="cr"><span>💎</span><span class="v">'+(c.balance!=null?Number(c.balance).toLocaleString():'—')+'</span><span>积分</span><span style="flex:1"></span>'+(c.membership?'<span class="badge">'+esc(c.membership.toUpperCase())+'</span>':'')+'</div>')+
       (i.backend!=='new'&&c.unlimited?'<div class="ln"><span>对话额度</span><b>不限量</b></div>':'')+
-      (i.backend==='genspark'?'<div class="ln"><span>Claw 版本</span><b>'+esc(i.claw)+(i.clawUpdate&&i.clawUpdate.available?' <span class="upd">↑ '+esc(i.clawUpdate.latest)+'</span>':'')+'</b></div>':'')+
       '<div class="ln"><span>OpenClaw 内核</span><b>'+esc(i.openclaw||'?')+(upd?' <span class="upd" title="OpenClaw 有新版本可更新">↑ '+esc(i.update.lastAvailableVersion)+'</span>':'')+'</b></div>'+
-      (i.backend==='genspark'?'<div class="ln"><span>gsk CLI</span><b>'+esc((i.gsk&&i.gsk.current)||'?')+(i.gsk&&i.gsk.latest&&i.gsk.current&&i.gsk.latest!==i.gsk.current?' <span class="upd" title="gsk 有新版本">→ '+esc(i.gsk.latest)+'</span>':'')+'</b></div>':'')+
       beRow+
       (i.backend==='new'&&i.backendState&&i.backendState!=='ready'?'<div class="hint" style="color:var(--bad)">新网关：'+esc(i.backendState)+(i.backendError?' · '+esc(i.backendError):'')+'</div>':'')+
-      (i.backend==='genspark'&&!i.openclaw?'<div class="hint" style="color:var(--warn)">Genspark Claw 未打开 · 可在上方切换「官方 OpenClaw」或「DeepSeek Harness」</div>':'')+
-      (i.backend!=='new'&&c.at?'<div class="ln" style="opacity:.75"><span>积分更新于</span><span>'+esc(c.at.slice(5,16))+'</span></div>':'')+(c.error&&i.backend==='genspark'?'<div class="hint">'+esc(c.error)+'</div>':'')+(i.clawUpdate&&i.clawUpdate.available?'<button class="updbtn" onclick="showUpd(true)">⬆ 升级到 '+esc(i.clawUpdate.latest)+'</button>':'');
-    if(i.backend==='genspark')handleUpd(i.clawUpdate);
+      '';
     bindBe();
   }catch(e){$('#info').innerHTML='<div class="hint" style="margin-bottom:6px">后端信息读取失败：'+esc(e.message)+'</div>'+beRow;bindBe();}
 }
@@ -3379,7 +3374,7 @@ setInterval(()=>{if(!document.hidden&&$('#subm').style.display!=='flex')loadSubs
 
 // ===================== 记忆管理器 =====================
 let memFilesList=[],memCur=null,memOrig='',memPrev=false;
-const MEMWARN={'AGENTS.md':'⚠️ AGENTS.md 由 Genspark Claw 自动生成，Claw 升级时可能被覆盖。长期规则建议写在 MEMORY.md 或 USER.md。','SOUL.md':'这是 Claw 的「人格」设定，每次对话都会读取。修改后从下一条消息开始生效。','MEMORY.md':'长期记忆，每次对话开始都会完整读取——内容越长，每轮消耗越多 token。'};
+const MEMWARN={'AGENTS.md':'工作区规范与约定说明。长期偏好建议写在 USER.md，长期事实写在 MEMORY.md。','SOUL.md':'这是 Claw 的「人格」设定，每次对话都会读取。修改后从下一条消息开始生效。','MEMORY.md':'长期记忆，每次对话开始都会完整读取——内容越长，每轮消耗越多 token。'};
 async function loadMemList(){
   const r=await api('/api/memory/list');memFilesList=r.files;$('#memws').textContent=r.workspace;renderMemList();
 }
@@ -4214,7 +4209,6 @@ goHome();
 // 支持 #theme=dark&open=<key> 直达（方便收藏 / 截图）
 (()=>{const p=new URLSearchParams(location.hash.slice(1));if(p.get('theme')&&THEMES.includes(p.get('theme')))applyTheme(p.get('theme'),true);if(p.get('open'))setTimeout(()=>open(p.get('open')),300);})();
 load();loadModels();loadSkills();loadInfo();loadWs();
-if(AUTO_BE_FROM)setTimeout(()=>toast('Genspark Claw 未运行，已自动使用「'+(BE_NAME[BACKEND]||BACKEND)+'」'),400);
 setInterval(()=>{if(!document.hidden)load().catch(()=>{});},30000);setInterval(()=>{if(!document.hidden)loadInfo();},120000);
 // ---- 断线检测：后台没了就显示横幅，恢复后重新订阅/刷新，不用关窗口 ----
 // ---- 前端代码更新提醒 ----
@@ -4266,7 +4260,7 @@ $('#nbx').onclick=()=>{nbDismissed=$('#newbuild').dataset.b||'';$('#newbuild').s
     if(document.getElementById('upgAvailModal')){box.style.display='none';return;} // superseded by centered #upgAvailModal
     if(!info.available||snoozed(info.latest)){box.style.display='none';return;}
     $('#ocupdv').textContent=info.current+'  →  '+info.latest;
-    $('#ocupdp').textContent='升级只影响「新」后端（独立 OpenClaw，D:\\claw-runtime），Genspark Claw 不受影响。升级前自动备份；任何一步失败都会自动回滚到旧版。升级期间新后端会暂停 1–5 分钟。';
+    $('#ocupdp').textContent='升级只影响独立 OpenClaw 后端。升级前自动备份；任何一步失败都会自动回滚到旧版。升级期间网关会暂停 1–5 分钟。';
     $('#ocupdlater').style.display='';const go=$('#ocupdgo');go.disabled=false;go.textContent='升级';go.onclick=async()=>{go.disabled=true;go.textContent='启动中…';
       try{const r=await fetch('/api/oc-update',{method:'POST'});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);setTimeout(()=>check(),1500);}
       catch(e){$('#ocupdp').innerHTML='<span style="color:#d92d20">⚠ '+esc(e.message)+'</span>';go.disabled=false;go.textContent='重试';}};
@@ -5015,8 +5009,8 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
   if(sdEl('sdInput'))sdEl('sdInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();sdRunPlan();}});
   if(sdEl('sdStopBtn'))sdEl('sdStopBtn').onclick=sdStop;
   if(sdEl('sdMicBtn'))sdEl('sdMicBtn').onclick=sdToggleMic;
-  if(sdEl('sdPopBtn'))sdEl('sdPopBtn').onclick=()=>{const qs='?stardive=banner'+(typeof BACKEND!=='undefined'&&BACKEND!=='genspark'?'&backend='+encodeURIComponent(BACKEND):'');const w=window.open('/'+qs,'stardive_banner','popup=yes,width=640,height=230,left=120,top=80');if(!w)toast('浏览器拦截了弹窗，请允许本页弹出窗口');};
-  if(sdEl('sdFullBtn'))sdEl('sdFullBtn').onclick=()=>{const qs=(typeof BACKEND!=='undefined'&&BACKEND!=='genspark'?'?backend='+encodeURIComponent(BACKEND):'');window.open('/'+qs,'claw_studio_full');};
+  if(sdEl('sdPopBtn'))sdEl('sdPopBtn').onclick=()=>{const qs='?stardive=banner&backend='+encodeURIComponent(typeof BACKEND!=='undefined'?BACKEND:'new');const w=window.open('/'+qs,'stardive_banner','popup=yes,width=640,height=230,left=120,top=80');if(!w)toast('浏览器拦截了弹窗，请允许本页弹出窗口');};
+  if(sdEl('sdFullBtn'))sdEl('sdFullBtn').onclick=()=>{const qs='?backend='+encodeURIComponent(typeof BACKEND!=='undefined'?BACKEND:'new');window.open('/'+qs,'claw_studio_full');};
   if(sdEl('sdPipBtn')&&'documentPictureInPicture' in window){
     sdEl('sdPipBtn').style.display='inline-flex';
     sdEl('sdPipBtn').onclick=async()=>{

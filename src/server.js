@@ -24,7 +24,6 @@ const starDiveLive = require('./stardive-live')();
 const upgradeMonitor = require('./upgrade-monitor').createUpgradeMonitor({ runtimeDir: C.RUNTIME_DIR, dataDir: C.DATA_DIR, studioDir: __dirname });
 const UPLOADS = path.join(C.DATA_DIR, 'uploads');
 const META = path.join(C.DATA_DIR, 'meta.json');
-const GSK_PKG = path.join(C.CLAW_ROOT, 'bundled-resources', 'openclaw', 'node_modules', '@genspark', 'cli', 'package.json');
 function applyClawEnv(exe) {
   exe = exe || process.execPath;
   if (!process.env.GENCLAW_ELECTRON_BIN && exe) process.env.GENCLAW_ELECTRON_BIN = exe;   // Claw 的 node.cmd / gsk 包装脚本需要它
@@ -48,11 +47,10 @@ const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'im
 const loadMeta = () => { try { return JSON.parse(fs.readFileSync(META, 'utf8')); } catch { return {}; } };
 const saveMeta = m => { const tmp = META + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(m, null, 2), 'utf8'); fs.renameSync(tmp, META); };
 const loadIndex = () => { try { return JSON.parse(fs.readFileSync(path.join(SDIR, 'sessions.json'), 'utf8')); } catch { return {}; } };
-function gensparkGwPort() { if (+process.env.CLAW_GW_PORT) return +process.env.CLAW_GW_PORT; try { return JSON.parse(fs.readFileSync(path.join(STATE, 'genclaw.json'), 'utf8')).port || 28815; } catch { return 28815; } }
 function portOpen(p, ms = 250) { return new Promise(r => { const s = net.connect(p, '127.0.0.1'); const done = v => { try { s.destroy(); } catch {} r(v); }; s.setTimeout(ms, () => done(false)); s.once('connect', () => done(true)); s.once('error', () => done(false)); }); }
 function studioSettingsPath() { try { fs.mkdirSync(C.DATA_DIR, { recursive: true }); } catch {} return path.join(C.DATA_DIR, 'settings.json'); }
 function readStudioPrefs() { try { return JSON.parse(fs.readFileSync(studioSettingsPath(), 'utf8')) || {}; } catch { return {}; } }
-function writeStudioPrefs(patch) { const cur = readStudioPrefs(); for (const k of ['backend', 'startGenspark', 'browser']) if (patch[k] !== undefined) cur[k] = patch[k]; const f = studioSettingsPath(), tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(cur, null, 2), 'utf8'); fs.renameSync(tmp, f); return cur; }
+function writeStudioPrefs(patch) { const cur = readStudioPrefs(); for (const k of ['backend', 'browser']) if (patch[k] !== undefined) cur[k] = patch[k]; const f = studioSettingsPath(), tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(cur, null, 2), 'utf8'); fs.renameSync(tmp, f); return cur; }
 
 // ---------- 转录解析 ----------
 function cleanUser(t) {
@@ -387,7 +385,7 @@ function getSelftest() { if (!selftestFn) selftestFn = require('./selftest')({ g
 async function runSelftest(deep) { const r = await getSelftest()(deep); fs.writeFileSync(SELFTEST_FILE, JSON.stringify(r, null, 2)); return r; }
 // 启动 20 秒后：如果 Claw / OpenClaw 版本和上次自检时不同，自动跑一次（只读，不花 token）
 setTimeout(async () => {
-  if(readStudioPrefs().backend!=='genspark')return;
+  return; // Genspark legacy backend removed
   try { let last = {}; try { last = JSON.parse(fs.readFileSync(SELFTEST_FILE, 'utf8')); } catch {}
     const h = await gw.connect(); clawVersion = null;
     const cur = { claw: getClawVersion(), openclaw: h.server && h.server.version };
@@ -553,12 +551,7 @@ let trCache = null;
 function trLoad() { if (!trCache) { try { trCache = new Map(Object.entries(JSON.parse(fs.readFileSync(TR_FILE, 'utf8')))); } catch { trCache = new Map(); } } return trCache; }
 let trSaveT = null;
 function trSave() { clearTimeout(trSaveT); trSaveT = setTimeout(() => { try { const m = trLoad(); while (m.size > 500) m.delete(m.keys().next().value); fs.writeFileSync(TR_FILE + '.tmp', JSON.stringify(Object.fromEntries(m))); fs.renameSync(TR_FILE + '.tmp', TR_FILE); } catch (e) { console.log('translate cache save failed:', e.message); } }, 1000); }
-function trProvider() {
-  const c = JSON.parse(fs.readFileSync(path.join(STATE, 'openclaw.json'), 'utf8'));
-  const p = c.models && c.models.providers && c.models.providers['genspark-gemini-proxy'];
-  if (!p || !p.apiKey) throw new Error('没有找到 genspark-gemini-proxy 配置，无法翻译');
-  return p;
-}
+function trProvider() { throw new Error('已移除 Genspark 翻译代理，请使用 DeepSeek 翻译'); }
 // server.js 启动后才从 openclaw.json 注入 HTTPS_PROXY，fetch 默认不走代理（直连会 403）→ 首次翻译前打开全局代理
 let trProxyOn = false;
 function trProxy() { if (trProxyOn) return; trProxyOn = true; try { if ((process.env.HTTPS_PROXY || process.env.https_proxy) && typeof http.setGlobalProxyFromEnv === 'function') http.setGlobalProxyFromEnv(); } catch (e) { console.log('proxy setup failed:', e.message); } }
@@ -622,7 +615,7 @@ const routes = {
     if (!text || typeof text !== 'string') return send(res, 400, { error: '没有要翻译的内容' });
     if (text.length > 60000) return send(res, 400, { error: '消息太长（超过 6 万字符），暂不支持翻译' });
     if (!['zh', 'en'].includes(to)) return send(res, 400, { error: '目标语言只能是 zh 或 en' });
-    send(res, 200, await translateText(text, to));
+    send(res, 200, await translateTextDS(text, to));
   },
   'GET /api/ping': (u, res) => { res.setHeader('Access-Control-Allow-Origin', '*'); send(res, 200, { ok: true, build: frontHash(), pid: process.pid, node: process.version, electron: !!process.versions.electron, up: process.uptime() }); },
   'GET /wxopen': (u, res) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end('<!doctype html><html><head><meta charset="utf-8"><title>打开微信</title><style>body{font-family:system-ui,sans-serif;padding:24px}a{display:inline-block;padding:12px 22px;background:#07c160;color:#fff;border-radius:10px;text-decoration:none;font-weight:600}</style></head><body><h2>打开微信</h2><p><a id="open" href="weixin://">点击打开微信</a></p><script>setTimeout(function(){location.href="weixin://";},400);</script></body></html>'); },
@@ -637,16 +630,16 @@ const routes = {
     } catch { res.writeHead(404); res.end('not found'); }
   },
   'GET /': async (u, res) => {
-    const [gensparkUp, newUp] = await Promise.all([portOpen(gensparkGwPort()), portOpen(newBackend.versions().port || 28816)]);
-    const boot = { gensparkUp, newUp, dshAvailable: dshBackend.available(), savedBackend: readStudioPrefs().backend || null };
+    const newUp = await portOpen(newBackend.versions().port || 28816);
+    const saved = readStudioPrefs().backend;
+    const boot = { newUp, dshAvailable: dshBackend.available(), savedBackend: (saved === 'new' || saved === 'dsh') ? saved : 'new' };
     const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('<head>', '<head><meta name="cs-build" content="' + frontHash() + '"><script>window.__CS_BOOT__=' + JSON.stringify(boot) + ';</script>');
     send(res, 200, html, 'text/html; charset=utf-8');
   },
   'POST /api/prefs': async (u, res, req) => {
     const body = JSON.parse(await readBody(req) || '{}');
     const p = {};
-    if (['genspark', 'new', 'dsh'].includes(body.backend)) p.backend = body.backend;
-    if (typeof body.startGenspark === 'boolean') p.startGenspark = body.startGenspark;
+    if (['new', 'dsh'].includes(body.backend)) p.backend = body.backend;
     send(res, 200, { ok: true, prefs: writeStudioPrefs(p) });
   },
   'GET /api/sessions': (u, res) => send(res, 200, listSessions()),
@@ -688,7 +681,7 @@ const routes = {
   'GET /api/info': async (u, res) => {
     let oc = null; try { const h = await gw.connect(); oc = h.server && h.server.version; } catch {}
     let upd = null; try { upd = JSON.parse(fs.readFileSync(path.join(STATE, 'update-check.json'), 'utf8')); } catch {}
-    send(res, 200, { claw: getClawVersion(), openclaw: oc, update: upd, clawUpdate: getClawUpdate(), credit: getCredit(), gsk: { current: gskVersions().bundled, latest: gskVersions().latest }, backend: 'genspark' });
+    send(res, 200, { claw: '独立模式', openclaw: oc, update: upd, backend: 'new' });
   },
   'GET /api/models': async (u, res) => send(res, 200, await getModels()),
   'GET /api/skills': async (u, res) => {
@@ -828,7 +821,7 @@ const routes = {
     const v = { days, models: Object.entries(by).map(([model, ts]) => Object.assign({ model }, perf.summarize(ts))).sort((a, b) => b.calls - a.calls) };
     perfModelCache[ck] = { t: Date.now(), v }; send(res, 200, v);
   },
-  'GET /api/backends': async (u, res) => { const gUp = await portOpen(gensparkGwPort()); let oc = null; if (gUp) { try { const h = await gw.connect(); oc = h.server && h.server.version; } catch {} } send(res, 200, { genspark: { online: gUp, openclaw: oc, gsk: gskVersions().bundled }, new: await newBackend.status(), dsh: dshBackend.status() }); },
+  'GET /api/backends': async (u, res) => { send(res, 200, { new: await newBackend.status(), dsh: dshBackend.status() }); },
   'GET /api/usage': (u, res) => send(res, 200, getUsage(Math.min(90, +u.searchParams.get('days') || 30))),
   'GET /api/selftest': async (u, res) => {
     if (u.searchParams.get('last')) { try { return send(res, 200, JSON.parse(fs.readFileSync(SELFTEST_FILE, 'utf8'))); } catch { return send(res, 200, null); } }
@@ -932,7 +925,7 @@ const routes = {
   }
 };
 
-if(readStudioPrefs().backend==='genspark')applyClawEnv(CLAW_EXE);
+// Genspark legacy desktop env injection removed
 
 // ===== 2026-12-12 parity helpers for the "new" backend =====
 const NEW_RT = platform.runtimeDir();
@@ -1232,7 +1225,7 @@ const newRoutes = {
     if (!['zh', 'en'].includes(to)) return send(res, 400, { error: '目标语言只能是 zh 或 en' });
     send(res, 200, await translateTextDS(text, to));
   },
-  'GET /api/backends': async (u, res) => { const gUp = await portOpen(gensparkGwPort()); let oc = null; if (gUp) { try { const h = await gw.connect(); oc = h.server && h.server.version; } catch {} } send(res, 200, { genspark: { online: gUp, openclaw: oc, gsk: gskVersions().bundled }, new: await newBackend.status(), dsh: dshBackend.status() }); },
+  'GET /api/backends': async (u, res) => { send(res, 200, { new: await newBackend.status(), dsh: dshBackend.status() }); },
   'GET /api/selftest': async (u, res) => {
     const stFile = path.join(STUDIO_DATA, 'selftest_new_last.json');
     try { fs.mkdirSync(STUDIO_DATA, { recursive: true }); } catch {}
@@ -1347,11 +1340,6 @@ const newRoutes = {
   },
 };
 
-// gsk 版本：内置（Genspark Claw 附带）/ 最新（gsk 自己记录的 npm 检查结果）
-function gskVersions() {
-  const rd = p => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
-  return { bundled: (rd(GSK_PKG) || {}).version || null, latest: (rd(path.join(require('os').homedir(), '.genspark-tool-cli', 'update-meta.json')) || {}).latest_version || null };
-}
 
 // ---- 微信镜像：把 Claw Studio 每个最终回复转发到已登录的微信 ----
 const wechatMirror = (() => {
@@ -1445,7 +1433,8 @@ http.createServer(async (req, res) => {
     if (!ur) return send(res, 404, { error: 'not found' });
     try { return await ur(); } catch (e) { if (!res.headersSent) return send(res, 400, { error: e.message }); return; }
   }
-  const be = u.searchParams.get('backend') || req.headers['x-cs-backend'];
+  const rawBe = u.searchParams.get('backend') || req.headers['x-cs-backend'];
+  const be = rawBe === 'dsh' ? 'dsh' : 'new';
   if (be === 'dsh') {
     const rk = (req.method === 'HEAD' ? 'GET' : req.method) + ' ' + u.pathname;
     if (rk === 'POST /api/translate' || rk === 'GET /api/backends') {
@@ -1461,5 +1450,5 @@ http.createServer(async (req, res) => {
   if (!h) return send(res, 404, { error: 'not found' });
   try { await h(u, res, req); }
   catch (e) { if (!res.headersSent) send(res, 502, { error: e.message }); }
-}).listen(PORT, '127.0.0.1', () => (readStudioPrefs().backend==='genspark'&&warmTranscripts(8)) || console.log('Claw 会话管理器: http://127.0.0.1:' + PORT));
+}).listen(PORT, '127.0.0.1', () => console.log('Claw 会话管理器: http://127.0.0.1:' + PORT));
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { starDiveLive.shutdown(); dshBackend.shutdown().finally(() => process.exit(0)); });
