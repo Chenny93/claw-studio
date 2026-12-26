@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const crypto = require('crypto');
 const platform = require('./platform');
 const { analyzeReleaseCrossCheck, stripNoise } = require('./upgrade-analyzer');
@@ -13,6 +13,8 @@ const DEFAULT_CONFIG = Object.freeze({
   openclawChannel: 'latest',     // latest
   featurePolicy: 'safe_auto',    // safe_auto | upgrade_only
   autoUpgrade: true,
+  nodeAutoUpgrade: true,         // auto-sync Node.js within current LTS major line
+  nodeTrack: 'current_lts_major',
   scheduleExpr: '0 */6 * * *',
   scheduleTz: 'Asia/Shanghai',
   idleWindowSec: 120,
@@ -71,6 +73,35 @@ function compareVersions(a, b) {
 function isNewerVersion(current, latest) {
   if (!current || !latest) return false;
   return compareVersions(latest, current) > 0;
+}
+
+function selectLatestSafeNode(indexList, currentVersion) {
+  const cur = parseVersion(currentVersion);
+  if (!cur || !Array.isArray(indexList)) return null;
+  const sameMajor = indexList.filter(entry => {
+    if (!entry || typeof entry.version !== 'string') return false;
+    const p = parseVersion(entry.version);
+    if (!p || p.pre.length) return false;
+    return p.major === cur.major;
+  });
+  if (!sameMajor.length) return null;
+  sameMajor.sort((a, b) => compareVersions(b.version, a.version));
+  const best = sameMajor[0];
+  const latest = String(best.version).replace(/^v/i, '');
+  const securityReleases = sameMajor
+    .filter(e => Boolean(e.security) && isNewerVersion(cur.raw, e.version))
+    .map(e => String(e.version).replace(/^v/i, ''));
+  return {
+    major: cur.major,
+    lts: best.lts || false,
+    latest,
+    date: best.date || null,
+    security: Boolean(best.security),
+    available: isNewerVersion(cur.raw, latest),
+    securityAvailable: securityReleases.length > 0,
+    securityReleases,
+    releaseUrl: `https://nodejs.org/en/blog/release/v${latest}`,
+  };
 }
 
 function extractBullets(text, limit = 10) {
@@ -173,6 +204,8 @@ function normalizeConfig(raw = {}) {
     if (raw.openclawChannel === 'latest') out.openclawChannel = 'latest';
     if (VALID_POLICIES.has(raw.featurePolicy)) out.featurePolicy = raw.featurePolicy;
     if (typeof raw.autoUpgrade === 'boolean') out.autoUpgrade = raw.autoUpgrade;
+    if (typeof raw.nodeAutoUpgrade === 'boolean') out.nodeAutoUpgrade = raw.nodeAutoUpgrade;
+    if (raw.nodeTrack === 'current_lts_major') out.nodeTrack = 'current_lts_major';
     if (typeof raw.scheduleExpr === 'string' && raw.scheduleExpr.trim()) out.scheduleExpr = raw.scheduleExpr.trim();
     if (typeof raw.scheduleTz === 'string' && raw.scheduleTz.trim()) out.scheduleTz = raw.scheduleTz.trim();
     if (Number.isFinite(raw.idleWindowSec) && raw.idleWindowSec >= 0 && raw.idleWindowSec <= 3600) out.idleWindowSec = Math.round(raw.idleWindowSec);
@@ -215,6 +248,81 @@ function createUpgradeMonitor({
     if (pkgVer) return pkgVer;
     const srcVer = (readJson(path.join(runtimeDir, 'dsh', 'package.json')) || {}).version || null;
     return srcVer;
+  }
+
+  function installedNode() {
+    const candidates = platform.isWin
+      ? [path.join(runtimeDir, 'node', 'node.exe')]
+      : [path.join(runtimeDir, 'node', 'bin', 'node'), path.join(runtimeDir, 'node', 'node')];
+    const bin = candidates.find(p => fs.existsSync(p));
+    if (!bin) return null;
+    try {
+      const out = execFileSync(bin, ['-v'], { encoding: 'utf8', timeout: 5000 }).trim();
+      const parsed = parseVersion(out);
+      return parsed ? parsed.raw : out.replace(/^v/i, '');
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchNodeInfo() {
+    const current = installedNode();
+    const curParsed = parseVersion(current);
+    const channel = curParsed ? `v${curParsed.major}.x-lts` : 'lts';
+    let latest = null, error = null, security = false, securityAvailable = false, securityReleases = [], lts = false, releaseUrl = 'https://nodejs.org/en/download';
+    try {
+      const idx = await fetchJson('https://nodejs.org/dist/index.json', { timeoutMs: 12000 });
+      const sel = selectLatestSafeNode(idx, current);
+      if (sel) {
+        latest = sel.latest;
+        security = sel.security;
+        securityAvailable = sel.securityAvailable;
+        securityReleases = sel.securityReleases;
+        lts = sel.lts;
+        releaseUrl = sel.releaseUrl;
+      } else if (current) {
+        error = `未在 nodejs.org/dist/index.json 找到主版本 ${curParsed ? curParsed.major : '?'} 的发行版`;
+      }
+    } catch (e) {
+      error = e.message;
+    }
+    const available = isNewerVersion(current, latest);
+    const highlights = available
+      ? [
+          securityAvailable
+            ? `检测到 Node.js ${channel} 安全补丁版本（${securityReleases.join(', ')}），建议同步至 ${latest}`
+            : `检测到 Node.js ${channel} 新版本 ${latest}（当前 ${current}）`,
+        ]
+      : (current ? [`Node.js ${current} 已是 ${channel} 最新安全版本`] : []);
+    return {
+      component: 'node',
+      package: 'node',
+      repo: 'nodejs/node',
+      channel,
+      current,
+      latest,
+      distTags: latest ? { [channel]: latest } : {},
+      lts,
+      security,
+      securityAvailable,
+      securityReleases,
+      available,
+      error,
+      release: {
+        tag: latest ? 'v' + latest : null,
+        name: latest ? 'v' + latest : null,
+        url: releaseUrl,
+        publishedAt: null,
+      },
+      analysis: null,
+      preview: {
+        highlights,
+        autoApplicable: available ? ['下载并校验 SHA256 官方包，保留 corepack 软链，原子切换并重启服务与 E2E 验证（失败自动回滚）'] : [],
+        reviewRequired: [],
+      },
+      checkedAt: Date.now(),
+      checkedAtIso: new Date().toISOString(),
+    };
   }
 
   function readHistory() {
@@ -407,6 +515,7 @@ function createUpgradeMonitor({
     const cfg = getConfig();
     const cached = readMonitor();
     const fresh = cached && cached.checkedAt && (Date.now() - cached.checkedAt < 3600e3)
+      && cached.components && cached.components.node
       && cached.configSnapshot
       && cached.configSnapshot.dshChannel === cfg.dshChannel
       && cached.configSnapshot.openclawChannel === cfg.openclawChannel;
@@ -415,15 +524,16 @@ function createUpgradeMonitor({
     }
     const prevOc = cached && cached.components && cached.components.openclaw;
     const prevDsh = cached && cached.components && cached.components.dsh;
-    const [openclaw, dsh] = await Promise.all([
+    const [openclaw, dsh, nodeInfo] = await Promise.all([
       fetchComponentInfo('openclaw', cfg.openclawChannel, { prevInfo: prevOc, forceAnalyze }),
       fetchComponentInfo('dsh', cfg.dshChannel, { prevInfo: prevDsh, forceAnalyze }),
+      fetchNodeInfo(),
     ]);
     const next = {
       checkedAt: Date.now(),
       checkedAtIso: new Date().toISOString(),
       configSnapshot: { dshChannel: cfg.dshChannel, openclawChannel: cfg.openclawChannel },
-      components: { openclaw, dsh },
+      components: { openclaw, dsh, node: nodeInfo },
     };
     writeJsonAtomic(MONITOR_FILE, next);
     return getStatus();
@@ -440,11 +550,15 @@ function createUpgradeMonitor({
     const dsh = (component === 'all' || component === 'dsh')
       ? await fetchComponentInfo('dsh', cfg.dshChannel, { prevInfo: prevDsh, forceAnalyze: true })
       : (prevDsh || await fetchComponentInfo('dsh', cfg.dshChannel));
+    const prevNode = cached && cached.components && cached.components.node;
+    const nodeInfo = (component === 'all' || component === 'node' || !prevNode)
+      ? await fetchNodeInfo()
+      : prevNode;
     const next = {
       checkedAt: Date.now(),
       checkedAtIso: new Date().toISOString(),
       configSnapshot: { dshChannel: cfg.dshChannel, openclawChannel: cfg.openclawChannel },
-      components: { openclaw: oc, dsh },
+      components: { openclaw: oc, dsh, node: nodeInfo },
     };
     writeJsonAtomic(MONITOR_FILE, next);
     return getStatus();
@@ -457,6 +571,7 @@ function createUpgradeMonitor({
     const unread = hist.filter(x => x && x.unread);
     const ocCur = installedOpenClaw();
     const dshCur = installedDsh();
+    const nodeCur = installedNode();
     const ocMon = mon && mon.components && mon.components.openclaw
       ? Object.assign({}, mon.components.openclaw, {
           current: ocCur,
@@ -471,22 +586,29 @@ function createUpgradeMonitor({
           latest: (mon.components.dsh.distTags && mon.components.dsh.distTags[cfg.dshChannel]) || mon.components.dsh.latest,
         })
       : { component: 'dsh', package: '@deepseek-ai/dsh', channel: cfg.dshChannel, current: dshCur, latest: null, distTags: {}, available: false, error: null, preview: { highlights: [], autoApplicable: [], reviewRequired: [] } };
+    const nodeMon = mon && mon.components && mon.components.node
+      ? Object.assign({}, mon.components.node, {
+          current: nodeCur,
+          available: isNewerVersion(nodeCur, mon.components.node.latest),
+          securityAvailable: Boolean(mon.components.node.securityReleases && mon.components.node.securityReleases.some(v => isNewerVersion(nodeCur, v))),
+        })
+      : { component: 'node', package: 'node', channel: 'lts', current: nodeCur, latest: null, distTags: {}, lts: false, security: false, securityAvailable: false, securityReleases: [], available: false, error: null, preview: { highlights: [], autoApplicable: [], reviewRequired: [] } };
     return {
       config: cfg,
       checkedAt: mon ? mon.checkedAt : null,
       checkedAtIso: mon ? mon.checkedAtIso : null,
-      components: { openclaw: ocMon, dsh: dshMon },
+      components: { openclaw: ocMon, dsh: dshMon, node: nodeMon },
       ocLegacyStatus: readJson(OC_STATUS_FILE, null),
       runState: readRunState(),
       unreadCount: unread.length,
       unread,
-      pendingUpdates: Number(Boolean(ocMon.available)) + Number(Boolean(dshMon.available)),
+      pendingUpdates: Number(Boolean(ocMon.available)) + Number(Boolean(dshMon.available)) + Number(Boolean(nodeMon.available)),
       history: hist.slice(0, 20),
     };
   }
 
   function startRun({ component = 'all', force = false, applyIfAvailable = false, checkOnly = false } = {}) {
-    if (!['openclaw', 'dsh', 'all'].includes(component)) {
+    if (!['openclaw', 'dsh', 'node', 'all'].includes(component)) {
       throw new Error('无效的组件参数：' + component);
     }
     const curRun = readRunState();
@@ -540,6 +662,7 @@ function createUpgradeMonitor({
     saveConfig,
     installedOpenClaw,
     installedDsh,
+    installedNode,
     readHistory,
     appendHistory,
     ack,
@@ -558,6 +681,7 @@ module.exports = {
   parseVersion,
   compareVersions,
   isNewerVersion,
+  selectLatestSafeNode,
   extractBullets,
   classifyReleaseFeatures,
   redactLog,

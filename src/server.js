@@ -6,6 +6,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), net = 
 const gw = require('./gw');
 const newBackend = require('./backend-new')();
 const team=require('./genteam');
+const swarm=require('./swarm');
 const dshBackend = require('./backend-dsh')();
 const ocUpd = require('./oc-update')();
 const memHealth = require('./memhealth');
@@ -1090,6 +1091,15 @@ const newRoutes = {
     send(res,200,rows.filter(s=>s.key.includes(':subagent:')).map(team.child).filter(s=>!parent||s.parent===parent).sort((a,b)=>Number(b.status==='running')-Number(a.status==='running')||b.updatedAt-a.updatedAt));
   },
   'POST /api/subagents/abort': async(u,res,req)=>send(res,200,await team.stop(newBackend,JSON.parse(await readBody(req)))),
+  'GET /api/swarm': async (u,res)=>{
+    const parent=u.searchParams.get('parent')||'';
+    const rows=await shareRead('native-list',()=>team.list(newBackend));
+    send(res,200,{groups:swarm.collectGroups(rows,parent),limits:swarm.DEFAULT_LIMITS,minItems:swarm.MIN_ITEMS,configSnippet:swarm.recommendedConfigSnippet()});
+  },
+  'POST /api/swarm/guard': async (u,res,req)=>{
+    const b=JSON.parse(await readBody(req)||'{}');
+    send(res,200,swarm.guard(b.message||'',{team:b.team}));
+  },
   // 执行/插件审批：当前待审批列表
   'GET /api/approvals': async (u, res) => {
     const [exec, plugin] = await Promise.all([
@@ -1248,7 +1258,7 @@ const newRoutes = {
           const to = setTimeout(() => { offFn && offFn(); reject(new Error('60 秒内没有回复')); }, 60000);
           newBackend.subscribe(key, o => { const p = o.payload || {}; if (o.event === 'chat' && p.sessionKey === key && (p.state === 'final' || p.state === 'error')) { clearTimeout(to); offFn && offFn(); const txt = ((p.message && p.message.content) || []).map(c => c.text || '').join(''); p.state === 'final' ? resolve(txt) : reject(new Error(p.errorMessage || 'error')); } }).then(fn => { offFn = fn; }, reject);
         });
-        await newBackend.send({ key, message: 'Self test: reply with OK only.' });
+        await newBackend.send({ key, message: 'Self test: reply with OK only.', submissionId: 'st-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) });
         const reply = await got;
         return [Boolean(reply.trim()), '回复：' + reply.trim().slice(0, 60)];
       });
@@ -1300,7 +1310,14 @@ const newRoutes = {
     const body=JSON.parse(await readBody(req)), {key,message,submissionId,files=[],uploadedFiles=[]}=body;
     if (!key || !/^cs-[a-z0-9-]{16,80}$/i.test(submissionId||'') || !Array.isArray(files) || !Array.isArray(uploadedFiles) || (files.length+uploadedFiles.length)>20 || (!message?.trim()&&!files.length&&!uploadedFiles.length))
       return send(res,400,{error:'请刷新 Studio 并确认消息和附件'});
-    let session,plan;
+    let session,plan,swarmPlan=null;
+    if (body.swarm) {
+      const g = swarm.guard(message || '', { team: body.team });
+      if (!g.allow && !(body.swarmForce && g.canForce)) {
+        return send(res, 409, { error: 'Swarm 守卫拦截：' + g.reason, swarmGuard: g });
+      }
+      swarmPlan = { forced: !g.allow, guard: g };
+    }
     try { plan=await team.prepare(newBackend,body);session=await newBackend.prepare(body); }
     catch(e) { return send(res,409,{error:e.message}); }
     const saved=[],attachments=[];
@@ -1321,8 +1338,9 @@ const newRoutes = {
       if (/^image\//.test(f.mime||'') && buf.length<=5e6) attachments.push({type:'image',mimeType:f.mime,fileName:f.name,content:f.b64});
     }
     let text=(message||'').trim(); if(saved.length) text+=(text?'\n\n':'')+'[Attached files]\n'+saved.join('\n');
-    let redacted=false; if(plan){const rr=team.redact(text);if(rr.redacted){text=rr.text;redacted=true;}}
-    const r=await newBackend.send({key,message:team.wrap(text,plan,session,submissionId),attachments,submissionId,sessionId:session.sessionId,goalAt:body.goalAt,followup:body.followup||session.hasActiveRun});
+    let redacted=false; if(plan||swarmPlan){const rr=team.redact(text);if(rr.redacted){text=rr.text;redacted=true;}}
+    const outboundMsg = plan ? team.wrap(text,plan,session,submissionId) : (swarmPlan ? swarm.wrap(text,{forced:swarmPlan.forced}) : text);
+    const r=await newBackend.send({key,message:outboundMsg,attachments,submissionId,sessionId:session.sessionId,goalAt:body.goalAt,followup:body.followup||session.hasActiveRun});
     send(res,200,{ok:true,key,runId:r.runId||submissionId,sessionId:session.sessionId,status:r.status,queued:r.queued,saved,redacted});
   },
   'GET /api/events': async (u, res, req) => {
@@ -1378,6 +1396,7 @@ http.createServer(async (req, res) => {
   }
   if (req.method === 'GET' && u.pathname === '/rulecheck.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(path.join(__dirname, 'rulecheck.js'))); }
   if (req.method === 'GET' && u.pathname === '/secretscan.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(path.join(__dirname, 'secretscan.js'))); }
+  if (req.method === 'GET' && u.pathname === '/swarm.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(path.join(__dirname, 'swarm.js'))); }
   if ((req.method === 'GET' || req.method === 'HEAD') && u.pathname === '/stardive-pcm-worklet.js') { const body = fs.readFileSync(path.join(__dirname, 'stardive-pcm-worklet.js')); res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store' }); return res.end(req.method === 'HEAD' ? undefined : body); }
   if (req.method === 'GET' && u.pathname === '/favicon.ico') { try { res.writeHead(200, { 'Content-Type': 'image/x-icon' }); return res.end(fs.readFileSync(path.join(__dirname, 'app', 'icon.ico'))); } catch {} }
   // 后端切换：backend=new 走独立官方 OpenClaw；backend=dsh 走 DeepSeek Harness（均不依赖 Genspark Claw）

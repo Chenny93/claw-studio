@@ -2,11 +2,12 @@
 'use strict';
 // Autonomous upgrade + safe feature application + regression/E2E verification + rollback runner
 // for official OpenClaw and DeepSeekHarness (@deepseek-ai/dsh).
-// Usage: node upgrade-run.js [--check-only] [--apply-if-available] [--component openclaw|dsh|all] [--force]
+// Usage: node upgrade-run.js [--check-only] [--apply-if-available] [--component openclaw|dsh|node|all] [--force]
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const { spawnSync } = require('child_process');
+const crypto = require('crypto');
 const platform = require('./platform');
 const { createUpgradeMonitor, isNewerVersion } = require('./upgrade-monitor');
 
@@ -374,6 +375,209 @@ async function isDshBusy() {
   }
 }
 
+function restartServicesForNode() {
+  if (platform.isWin) return;
+  const env = Object.assign({}, process.env, {
+    XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR || ('/run/user/' + (process.getuid ? process.getuid() : 1000)),
+  });
+  if (!env.DBUS_SESSION_BUS_ADDRESS) env.DBUS_SESSION_BUS_ADDRESS = 'unix:path=' + env.XDG_RUNTIME_DIR + '/bus';
+  spawnSync('systemctl', ['--user', 'restart', 'claw-gateway.service'], { env, encoding: 'utf8', timeout: 60000 });
+  spawnSync('sleep', ['3']);
+  spawnSync('systemctl', ['--user', 'restart', 'claw-studio.service'], { env, encoding: 'utf8', timeout: 60000 });
+  const aliyun = spawnSync('systemctl', ['--user', 'is-active', '--quiet', 'aliyun-watch.service'], { env, timeout: 10000 });
+  if (aliyun.status === 0) {
+    spawnSync('systemctl', ['--user', 'restart', 'aliyun-watch.service'], { env, encoding: 'utf8', timeout: 30000 });
+  }
+}
+
+function sha256File(filePath) {
+  const hash = crypto.createHash('sha256');
+  hash.update(fs.readFileSync(filePath));
+  return hash.digest('hex');
+}
+
+function pruneOldNodeBackups(runtimeDir, keep = 2) {
+  try {
+    const entries = fs.readdirSync(runtimeDir)
+      .filter(n => n.startsWith('node.bak.'))
+      .map(n => ({ name: n, full: path.join(runtimeDir, n), mtime: fs.statSync(path.join(runtimeDir, n)).mtimeMs }))
+      .sort((a, b) => b.mtime - a.mtime);
+    for (const old of entries.slice(keep)) {
+      fs.rmSync(old.full, { recursive: true, force: true });
+      log('[node] pruned old backup ' + old.name);
+    }
+  } catch {}
+}
+
+async function upgradeNode(info, cfg) {
+  const t0 = Date.now();
+  const from = info.current;
+  const target = info.latest;
+  const tests = [];
+  const autoApplied = [];
+  const releaseUrl = (info.release && info.release.url) || `https://nodejs.org/en/blog/release/v${target}`;
+  const highlights = [...((info.preview && info.preview.highlights) || [])];
+
+  if (platform.isWin) {
+    return { skipped: true, reason: 'Windows 暂不自动替换 Node.js 目录' };
+  }
+  const arch = process.arch === 'arm64' ? 'arm64' : (process.arch === 'x64' ? 'x64' : null);
+  if (!arch) {
+    return { skipped: true, reason: '未支持的 CPU 架构: ' + process.arch };
+  }
+  if (!FORCE && hasRecentOpenClawActivity(cfg.idleWindowSec)) {
+    log('[node] skip: active session within ' + cfg.idleWindowSec + 's');
+    return { skipped: true, reason: '检测到最近有活跃会话，已延迟至下次空闲窗口升级' };
+  }
+  if (!APPLY_IF_AVAIL && !FORCE) {
+    return { skipped: true, reason: '仅检查模式' };
+  }
+
+  log(`[node] start safe LTS sync ${from} -> ${target} (security=${Boolean(info.securityAvailable)})`);
+  mon.writeRunState({ state: 'running', component: 'node', phase: 'download', message: `正在下载并校验 Node.js v${target}…`, startedAtMs: t0 });
+
+  const platName = `node-v${target}-linux-${arch}`;
+  const tarballName = `${platName}.tar.xz`;
+  const dlDir = path.join(R, '.node-dl-' + Date.now());
+  const extractedDir = path.join(R, platName);
+  const liveDir = path.join(R, 'node');
+  const bakDir = path.join(R, `node.bak.${from || 'old'}.${Date.now()}`);
+  let swapped = false;
+
+  try {
+    fs.mkdirSync(dlDir, { recursive: true });
+    const baseUrl = `https://nodejs.org/dist/v${target}`;
+    const tarPath = path.join(dlDir, tarballName);
+    const shaPath = path.join(dlDir, 'SHASUMS256.txt');
+    const c1 = spawnSync('curl', ['-fsSL', '--max-time', '180', '-o', tarPath, `${baseUrl}/${tarballName}`], { encoding: 'utf8' });
+    if (c1.status !== 0) throw new Error('下载 Node.js tarball 失败: ' + (c1.stderr || c1.status));
+    const c2 = spawnSync('curl', ['-fsSL', '--max-time', '30', '-o', shaPath, `${baseUrl}/SHASUMS256.txt`], { encoding: 'utf8' });
+    if (c2.status !== 0) throw new Error('下载 SHASUMS256.txt 失败: ' + (c2.stderr || c2.status));
+
+    const shaLine = fs.readFileSync(shaPath, 'utf8').split(/\r?\n/).find(l => l.trim().endsWith('  ' + tarballName) || l.trim().endsWith(' ' + tarballName));
+    if (!shaLine) throw new Error('SHASUMS256.txt 中未找到 ' + tarballName);
+    const expected = shaLine.trim().split(/\s+/)[0].toLowerCase();
+    const actual = sha256File(tarPath).toLowerCase();
+    if (expected !== actual) throw new Error(`SHA256 校验失败: expected ${expected}, got ${actual}`);
+    tests.push({ name: 'Node.js 官方包 SHA256 校验', ok: true, detail: actual.slice(0, 16) + '…' });
+    autoApplied.push(`已通过 SHA256 校验下载 ${tarballName}`);
+
+    if (fs.existsSync(extractedDir)) fs.rmSync(extractedDir, { recursive: true, force: true });
+    const ex = spawnSync('tar', ['-xJf', tarPath, '-C', R], { encoding: 'utf8', timeout: 120000 });
+    if (ex.status !== 0) throw new Error('解压 Node.js 失败: ' + (ex.stderr || ex.status));
+
+    // Preserve corepack shims (pnpm/pnpx/yarn/yarnpkg)
+    for (const shim of ['pnpm', 'pnpx', 'yarn', 'yarnpkg']) {
+      const srcShim = path.join(liveDir, 'bin', shim);
+      const dstShim = path.join(extractedDir, 'bin', shim);
+      if (fs.existsSync(srcShim) && !fs.existsSync(dstShim)) {
+        const targetLink = fs.lstatSync(srcShim).isSymbolicLink() ? fs.readlinkSync(srcShim) : null;
+        if (targetLink) fs.symlinkSync(targetLink, dstShim);
+      }
+    }
+
+    const verCheck = spawnSync(path.join(extractedDir, 'bin', 'node'), ['-v'], { encoding: 'utf8', timeout: 10000 });
+    const gotVer = (verCheck.stdout || '').trim();
+    if (verCheck.status !== 0 || gotVer !== 'v' + target) {
+      throw new Error(`新二进制版本异常: ${gotVer || verCheck.stderr}`);
+    }
+
+    mon.writeRunState({ state: 'running', component: 'node', phase: 'swap', message: `正在原子切换 Node.js ${from} → ${target} 并重启服务…`, startedAtMs: t0 });
+    fs.renameSync(liveDir, bakDir);
+    try {
+      fs.renameSync(extractedDir, liveDir);
+      swapped = true;
+    } catch (e) {
+      fs.renameSync(bakDir, liveDir);
+      throw e;
+    }
+    autoApplied.push(`原子切换至 Node.js v${target}（回滚备份：${path.basename(bakDir)}）`);
+
+    restartServicesForNode();
+    await relaunchStudioAndWait();
+    const rpcReady = await waitForOpenClawRpcReady(90);
+    tests.push({ name: '服务重启与网关 RPC 就绪', ok: rpcReady.ok, detail: rpcReady.ok ? 'ready' : (rpcReady.error || 'timeout') });
+
+    mon.writeRunState({ state: 'running', component: 'node', phase: 'regression', message: '正在运行单元测试与 OpenClaw E2E 回归验证…', startedAtMs: t0 });
+    const unitRes = runUnitTests();
+    tests.push(unitRes);
+    const e2eRes = await runSelftest('new', true);
+    tests.push(e2eRes);
+
+    const allPassed = tests.every(t => t.ok);
+    let status = allPassed ? 'passed' : 'failed';
+    let rolledBack = false;
+    let error = allPassed ? null : tests.filter(t => !t.ok).map(t => `${t.name}: ${t.detail}`).join(' | ');
+
+    if (!allPassed && swapped && fs.existsSync(bakDir)) {
+      mon.writeRunState({ state: 'running', component: 'node', phase: 'rollback', message: `回归测试未通过，正在回滚 Node.js 至 ${from}…`, startedAtMs: t0 });
+      log('[node] regression failed, rolling back to ' + from);
+      const failedDir = path.join(R, `node.failed.${target}.${Date.now()}`);
+      fs.renameSync(liveDir, failedDir);
+      fs.renameSync(bakDir, liveDir);
+      fs.rmSync(failedDir, { recursive: true, force: true });
+      restartServicesForNode();
+      await relaunchStudioAndWait();
+      rolledBack = mon.installedNode() === from;
+      if (rolledBack) status = 'rolled_back';
+    } else if (allPassed) {
+      pruneOldNodeBackups(R, 2);
+      log(`[node] passed all tests (${from} -> ${target})`);
+    }
+
+    return mon.appendHistory({
+      component: 'node',
+      channel: info.channel,
+      policy: cfg.featurePolicy,
+      from,
+      to: mon.installedNode() || target,
+      status,
+      rolledBack,
+      backup: bakDir,
+      durationMs: Date.now() - t0,
+      releaseUrl,
+      analysis: null,
+      highlights,
+      autoApplied,
+      reviewRequired: [],
+      tests,
+      error,
+    });
+  } catch (e) {
+    log('[node] upgrade error: ' + e.message);
+    if (swapped && fs.existsSync(bakDir) && !fs.existsSync(extractedDir)) {
+      try {
+        const failedDir = path.join(R, `node.failed.${target}.${Date.now()}`);
+        if (fs.existsSync(liveDir)) fs.renameSync(liveDir, failedDir);
+        fs.renameSync(bakDir, liveDir);
+        fs.rmSync(failedDir, { recursive: true, force: true });
+        restartServicesForNode();
+      } catch {}
+    }
+    return mon.appendHistory({
+      component: 'node',
+      channel: info.channel,
+      policy: cfg.featurePolicy,
+      from,
+      to: target,
+      status: swapped ? 'rolled_back' : 'failed',
+      rolledBack: swapped && mon.installedNode() === from,
+      backup: fs.existsSync(bakDir) ? bakDir : null,
+      durationMs: Date.now() - t0,
+      releaseUrl,
+      analysis: null,
+      highlights,
+      autoApplied,
+      reviewRequired: [],
+      tests: tests.concat([{ name: 'Node.js 安全升级', ok: false, detail: e.message }]),
+      error: e.message,
+    });
+  } finally {
+    try { fs.rmSync(dlDir, { recursive: true, force: true }); } catch {}
+    try { if (fs.existsSync(extractedDir)) fs.rmSync(extractedDir, { recursive: true, force: true }); } catch {}
+  }
+}
+
 function rollbackDsh(pkgDir, bakDir, fromVer) {
   fs.copyFileSync(path.join(bakDir, 'package.json'), path.join(pkgDir, 'package.json'));
   if (fs.existsSync(path.join(bakDir, 'package-lock.json'))) {
@@ -538,12 +742,13 @@ async function upgradeDsh(info, cfg) {
   }
   const summary = { at: new Date().toISOString(), mode: CHECK_ONLY ? 'check' : (APPLY_IF_AVAIL ? 'auto' : 'manual'), results: {} };
   try {
-    mon.writeRunState({ state: 'running', component: COMPONENT, phase: 'check', message: '正在检查官方 OpenClaw 与 DeepSeekHarness 最新版本…', startedAt: new Date().toISOString(), startedAtMs: Date.now() });
+    mon.writeRunState({ state: 'running', component: COMPONENT, phase: 'check', message: '正在检查官方 Node.js、OpenClaw 与 DeepSeekHarness 最新版本…', startedAt: new Date().toISOString(), startedAtMs: Date.now() });
     const st = await mon.check({ force: true });
     const cfg = st.config;
 
     if (CHECK_ONLY) {
       summary.components = {
+        node: { current: st.components.node.current, latest: st.components.node.latest, available: st.components.node.available, securityAvailable: st.components.node.securityAvailable, channel: st.components.node.channel },
         openclaw: { current: st.components.openclaw.current, latest: st.components.openclaw.latest, available: st.components.openclaw.available },
         dsh: { current: st.components.dsh.current, latest: st.components.dsh.latest, available: st.components.dsh.available, channel: cfg.dshChannel },
       };
@@ -559,7 +764,7 @@ async function upgradeDsh(info, cfg) {
       return;
     }
 
-    const targets = COMPONENT === 'all' ? ['openclaw', 'dsh'] : [COMPONENT];
+    const targets = COMPONENT === 'all' ? ['node', 'openclaw', 'dsh'] : [COMPONENT];
     let didAnything = false;
     for (const c of targets) {
       const info = st.components[c];
@@ -568,17 +773,22 @@ async function upgradeDsh(info, cfg) {
         log(`[${c}] up-to-date (${info && info.current})`);
         continue;
       }
+      if (APPLY_IF_AVAIL && c === 'node' && cfg.nodeAutoUpgrade === false && !FORCE) {
+        summary.results[c] = { skipped: true, reason: 'nodeAutoUpgrade 已关闭' };
+        log(`[node] skipped (nodeAutoUpgrade disabled, available ${info.latest})`);
+        continue;
+      }
       didAnything = true;
-      summary.results[c] = c === 'openclaw'
-        ? await upgradeOpenClaw(info, cfg)
-        : await upgradeDsh(info, cfg);
+      summary.results[c] = c === 'node'
+        ? await upgradeNode(info, cfg)
+        : (c === 'openclaw' ? await upgradeOpenClaw(info, cfg) : await upgradeDsh(info, cfg));
     }
 
     mon.writeRunState({
       state: 'idle',
       component: COMPONENT,
       phase: didAnything ? 'done' : 'up-to-date',
-      message: didAnything ? '升级流水线执行完毕' : '两个组件均已是最新版本',
+      message: didAnything ? '升级流水线执行完毕' : '所有监控组件均已是最新版本',
       lastRunAt: new Date().toISOString(),
     });
     console.log(JSON.stringify(summary));

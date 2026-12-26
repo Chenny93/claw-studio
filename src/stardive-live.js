@@ -158,6 +158,7 @@ function readKeyFromEnvFile(varName) {
 function createStarDiveLive(opts = {}) {
   const getEnv = (k, d = '') => String(process.env[k] || d).trim();
   const aistudioModel = (opts.aistudioModel || getEnv('STARDIVE_AISTUDIO_MODEL') || DEFAULT_AISTUDIO_MODEL).trim();
+  const aistudioBaseUrl = (opts.aistudioBaseUrl || getEnv('STARDIVE_AISTUDIO_BASE_URL') || readKeyFromEnvFile('STARDIVE_AISTUDIO_BASE_URL')).trim().replace(/\/+$/, '');
   const aistudioProxy = (opts.aistudioProxy || getEnv('STARDIVE_AISTUDIO_PROXY') || DEFAULT_AISTUDIO_PROXY).trim();
   const vertexModel = (opts.model || getEnv('STARDIVE_LIVE_MODEL') || DEFAULT_VERTEX_MODEL).trim();
   const vertexLocation = (opts.location || getEnv('STARDIVE_LIVE_LOCATION') || DEFAULT_VERTEX_LOCATION).trim();
@@ -170,6 +171,10 @@ function createStarDiveLive(opts = {}) {
     const k = getEnv('GEMINI_API_KEY') || readKeyFromEnvFile('GEMINI_API_KEY');
     return (!k || k.startsWith('oc-sent-')) ? '' : k;
   }
+  function getRelaySecret() {
+    const s = getEnv('EMBED_PROXY_SECRET') || readKeyFromEnvFile('EMBED_PROXY_SECRET');
+    return (!s || s.startsWith('oc-sent-')) ? '' : s;
+  }
   function vertexAvailable() {
     if (!project) return { available: false, reason: '未配置 GOOGLE_CLOUD_PROJECT' };
     if (!credPath) return { available: false, reason: '未配置 GOOGLE_APPLICATION_CREDENTIALS' };
@@ -177,15 +182,18 @@ function createStarDiveLive(opts = {}) {
     return { available: true, reason: '' };
   }
   function info() {
-    const hasKey = !!getAiStudioKey(), vx = vertexAvailable(), preferAiStudio = hasKey && !!aistudioProxy;
+    const hasKey = !!getAiStudioKey(), hasRelay = !!(hasKey && aistudioBaseUrl && getRelaySecret()), vx = vertexAvailable(), preferProxy = hasKey && !!aistudioProxy;
+    const preferAiStudio = hasRelay || preferProxy;
+    const provider = hasRelay ? 'google-aistudio-via-sgp-relay' : (preferProxy ? 'google-aistudio-via-cua-flow' : 'google-vertex');
+    const location = hasRelay ? ('wss:' + aistudioBaseUrl) : (preferProxy ? ('relay:' + aistudioProxy) : vertexLocation);
     return {
       available: preferAiStudio || vx.available,
-      provider: preferAiStudio ? 'google-aistudio-via-cua-flow' : 'google-vertex',
+      provider,
       project: preferAiStudio ? 'AI Studio' : (project || ''),
-      location: preferAiStudio ? ('relay:' + aistudioProxy) : vertexLocation,
+      location,
       model: preferAiStudio ? aistudioModel : vertexModel,
       reason: preferAiStudio ? '' : (hasKey ? '未配置中转代理' : vx.reason),
-      aistudio: { hasKey, proxy: aistudioProxy, model: aistudioModel, envFile: ENV_FILE },
+      aistudio: { hasKey, baseUrl: aistudioBaseUrl, hasRelaySecret: !!getRelaySecret(), proxy: aistudioProxy, model: aistudioModel, envFile: ENV_FILE },
       vertex: { available: vx.available, location: vertexLocation, model: vertexModel, reason: vx.reason },
     };
   }
@@ -258,9 +266,15 @@ function createStarDiveLive(opts = {}) {
   }
   async function start({ speakReplies = false } = {}) {
     const key = getAiStudioKey(); let fallbackReason = '';
+    const relaySecret = getRelaySecret();
+    if (key && aistudioBaseUrl && relaySecret) {
+      const wsUrl = aistudioBaseUrl.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:') + DEFAULT_AISTUDIO_PATH;
+      try { return await openSession({ provider: 'google-aistudio-via-sgp-relay', model: aistudioModel, location: 'wss:' + aistudioBaseUrl, modelPath: 'models/' + aistudioModel, speakReplies, wsFactory: () => new WebSocket(wsUrl, { headers: { 'X-Proxy-Auth': relaySecret, 'x-goog-api-key': key } }) }); }
+      catch (e) { fallbackReason = String((e && e.message) || e); }
+    }
     if (key && aistudioProxy) {
       try { return await openSession({ provider: 'google-aistudio-via-cua-flow', model: aistudioModel, location: 'relay:' + aistudioProxy, modelPath: 'models/' + aistudioModel, speakReplies, wsFactory: () => openTunneledWebSocket({ proxyUrl: aistudioProxy, targetHost: DEFAULT_AISTUDIO_HOST, targetPort: 443, wsPath: DEFAULT_AISTUDIO_PATH, headers: { 'x-goog-api-key': key }, timeoutMs: 12000 }) }); }
-      catch (e) { fallbackReason = String((e && e.message) || e); }
+      catch (e) { fallbackReason = (fallbackReason ? (fallbackReason + '; ') : '') + String((e && e.message) || e); }
     }
     const vx = vertexAvailable();
     if (!vx.available) throw Error((fallbackReason ? ('AI Studio 失败(' + fallbackReason + ')，且 ') : '') + 'Vertex 不可用：' + vx.reason);

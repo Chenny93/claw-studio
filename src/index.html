@@ -22,6 +22,19 @@
   --fg:#3a2e1f;--fg2:#5a4a35;--mut:#7d6a4a;--hov:rgba(90,70,30,.06);--sel:rgba(180,120,40,.14);
   --acc:#9a5b13;--acc2:#b7791f;--ubg:linear-gradient(135deg,#a0672a,#b98545);--abg:#fffaf0;--code:#e6d7b5;--mark:#f6d77a;
 }
+[data-theme=omarchy]{
+  --bg:#1a1b26;--side:#16161e;--panel:#1f2335;--elev:#24283b;--bd:#3b4261;--bd2:#292e42;
+  --fg:#c0caf5;--fg2:#a9b1d6;--mut:#7f87ad;--hov:rgba(122,162,247,.10);--sel:rgba(122,162,247,.20);
+  --acc:#7aa2f7;--acc2:#7dcfff;--accfg:#15161e;--ok:#9ece6a;--bad:#f7768e;--warn:#e0af68;
+  --ubg:linear-gradient(135deg,#3d59a1,#5f83e0);--ufg:#f5f7ff;--abg:#1f2335;--code:#15161e;--mark:rgba(224,175,104,.35);
+  --shadow:0 1px 2px rgba(0,0,0,.35),0 0 0 1px rgba(122,162,247,.10),0 4px 16px rgba(0,0,0,.35);
+  --shadow2:0 0 0 1px rgba(122,162,247,.18),0 18px 48px rgba(0,0,0,.58);
+}
+[data-theme=omarchy] .logo{box-shadow:0 4px 14px rgba(122,162,247,.32)}
+[data-theme=omarchy] #logbox{background:#13141c;color:#c0caf5}
+[data-theme=omarchy] .lg.INFO .ll{color:#7dcfff}
+[data-theme=omarchy] .lg.WARN .ll{color:#e0af68}
+[data-theme=omarchy] .lg.ERROR .ll,[data-theme=omarchy] .lg.FATAL .ll{color:#f7768e}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;font:14.5px/1.65 "Inter","Segoe UI Variable","Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;display:flex;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased;transition:background .25s,color .25s}
@@ -29,7 +42,7 @@ button,select,input,textarea{color:inherit;font:inherit}
 button{cursor:pointer}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--bd);border-radius:10px;border:3px solid transparent;background-clip:content-box}::-webkit-scrollbar-thumb:hover{background-color:var(--mut)}
 ::selection{background:#ffd54a;color:#111}
-[data-theme=dark] ::selection{background:#facc15;color:#000}
+[data-theme=dark] ::selection,[data-theme=omarchy] ::selection{background:#facc15;color:#000}
 .m.user .tx::selection,.m.user .tx *::selection{background:#fff!important;color:#3730a3!important}
 ::selection:window-inactive{background:#ffd54a;color:#111}
 
@@ -141,14 +154,14 @@ body.be-dsh [data-d="allow-always"]{display:none}
 .tg .ti .lb{font-size:10.5px;color:var(--mut);margin-top:4px}
 #rawbtn.on{border-color:var(--acc);color:var(--acc)}
 #cachet{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--mut);padding:0 6px;white-space:nowrap;cursor:help}
-.pf{display:inline-flex;gap:10px;margin-top:6px;font-size:11.5px;line-height:1.6;font-variant-numeric:tabular-nums;color:var(--fg2);opacity:.8;cursor:help;flex-wrap:wrap}.m:hover .pf{opacity:1}.pf .c{color:var(--bad);font-weight:600}.pf .g{color:#15803d}[data-theme=dark] .pf .g{color:#34d399}
-.rc{margin-top:12px;border-left:3px solid #f59e0b;background:rgba(245,158,11,.07);border-radius:0 8px 8px 0;padding:8px 12px;font-size:13px;line-height:1.5;max-width:100%}.rc.b{border-left-color:#ef4444;background:rgba(239,68,68,.05)}.rc .rh{display:flex;align-items:center;gap:6px}.rc .rh b{font-weight:600;color:#b45309;flex:1;min-width:0}[data-theme=dark] .rc .rh b{color:#fbbf24}.rc .ri{margin-top:3px;color:var(--fg2)}.rc .ri .t{display:inline-block;font-size:11px;line-height:16px;padding:0 5px;margin-right:6px;border-radius:4px;background:rgba(245,158,11,.18);color:#92400e;vertical-align:1px}[data-theme=dark] .rc .ri .t{color:#fcd34d}.rc .ri .k{font-weight:600;color:var(--fg)}.rc .ri .k::after{content:" · ";font-weight:400;color:var(--fg2)}.rc .ri .d{word-break:break-all}.rc button{flex:none;font:inherit;font-size:12px;height:24px;padding:0 9px;border-radius:6px;border:1px solid rgba(245,158,11,.55);background:transparent;color:#b45309;cursor:pointer}[data-theme=dark] .rc button{color:#fbbf24}.rc button:hover{background:rgba(245,158,11,.12)}.rc .x,.rc .g{border-color:transparent;color:var(--fg2);padding:0 5px}
+.pf{display:inline-flex;gap:10px;margin-top:6px;font-size:11.5px;line-height:1.6;font-variant-numeric:tabular-nums;color:var(--fg2);opacity:.8;cursor:help;flex-wrap:wrap}.m:hover .pf{opacity:1}.pf .c{color:var(--bad);font-weight:600}.pf .g{color:#15803d}[data-theme=dark] .pf .g,[data-theme=omarchy] .pf .g{color:#9ece6a}
+.rc{margin-top:12px;border-left:3px solid #f59e0b;background:rgba(245,158,11,.07);border-radius:0 8px 8px 0;padding:8px 12px;font-size:13px;line-height:1.5;max-width:100%}.rc.b{border-left-color:#ef4444;background:rgba(239,68,68,.05)}.rc .rh{display:flex;align-items:center;gap:6px}.rc .rh b{font-weight:600;color:#b45309;flex:1;min-width:0}[data-theme=dark] .rc .rh b,[data-theme=omarchy] .rc .rh b{color:#e0af68}.rc .ri{margin-top:3px;color:var(--fg2)}.rc .ri .t{display:inline-block;font-size:11px;line-height:16px;padding:0 5px;margin-right:6px;border-radius:4px;background:rgba(245,158,11,.18);color:#92400e;vertical-align:1px}[data-theme=dark] .rc .ri .t,[data-theme=omarchy] .rc .ri .t{color:#fcd34d}.rc .ri .k{font-weight:600;color:var(--fg)}.rc .ri .k::after{content:" · ";font-weight:400;color:var(--fg2)}.rc .ri .d{word-break:break-all}.rc button{flex:none;font:inherit;font-size:12px;height:24px;padding:0 9px;border-radius:6px;border:1px solid rgba(245,158,11,.55);background:transparent;color:#b45309;cursor:pointer}[data-theme=dark] .rc button,[data-theme=omarchy] .rc button{color:#e0af68}.rc button:hover{background:rgba(245,158,11,.12)}.rc .x,.rc .g{border-color:transparent;color:var(--fg2);padding:0 5px}
 .pfx{margin-top:12px;padding-top:12px;border-top:1px solid var(--bd2);font-size:12px}
 .pfx .spark{display:flex;align-items:flex-end;gap:2px;height:30px;margin:6px 0 2px}.pfx .spark i{flex:1;min-width:3px;border-radius:2px 2px 0 0;background:#10b981}.pfx .spark i.c{background:var(--bad)}
 .pfx details{margin-top:8px}.pfx details summary{cursor:pointer;color:var(--fg2)}.pfx table{width:100%;border-collapse:collapse;margin-top:6px;font-variant-numeric:tabular-nums}.pfx td,.pfx th{padding:2px 4px;text-align:right;font-weight:400;color:var(--fg2)}.pfx th{color:var(--fg2);font-size:11px;border-bottom:1px solid var(--bd2)}.pfx td:first-child,.pfx th:first-child{text-align:left}
 .pfx .warn{margin-top:8px;padding:7px 9px;border-radius:9px;background:rgba(245,158,11,.12);color:var(--fg2);line-height:1.45}
 #cachet.brk{color:#f59e0b}
-#cachet.warm{color:#15803d}[data-theme=dark] #cachet.warm{color:#34d399}#cachet.soon{color:#f59e0b}#cachet.cold{color:var(--bad)}
+#cachet.warm{color:#15803d}[data-theme=dark] #cachet.warm,[data-theme=omarchy] #cachet.warm{color:#9ece6a}#cachet.soon{color:#f59e0b}#cachet.cold{color:var(--bad)}
 #cachewarn{position:fixed;inset:0;background:rgba(10,10,14,.45);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:70}
 #cachewarn .cw{background:var(--elev);border-radius:16px;padding:20px 22px;width:460px;max-width:calc(100vw - 32px);box-shadow:0 0 0 1px var(--bd),0 20px 50px rgba(0,0,0,.3);animation:in .15s}
 #cachewarn h4{font-size:15px;margin:0 0 10px;display:flex;gap:8px;align-items:center}
@@ -213,6 +226,33 @@ body.be-dsh [data-d="allow-always"]{display:none}
 #teamPresets button,#teamChip{font:inherit;font-size:12px;border-radius:8px;border:1px solid var(--bd);padding:5px 8px;background:var(--panel);color:var(--fg);cursor:pointer}
 #teamPresets button:hover,#teamPresets button:focus-visible,#teamChip{color:#fff;background:#334eb4}#teamPresets button:disabled{opacity:.5;cursor:default}
 #teamPresets small{width:100%;font-size:11.5px;line-height:1.45;color:var(--fg2)}#teamChip[hidden]{display:none}
+#swarmBtn{background:var(--elev);color:var(--fg);border:1px solid var(--bd);border-radius:7px;font:inherit;font-size:12px;padding:4px 8px;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+#swarmBtn:hover,#swarmBtn:focus-visible{border-color:var(--acc)}
+#swarmBtn[aria-pressed=true]{background:var(--acc);color:var(--accfg,#fff);border-color:var(--acc);font-weight:600}
+#swarmHint{font-size:11.5px;color:var(--acc);font-weight:500}
+.sw-sec{margin-bottom:14px;padding:12px;border:1px solid var(--bd);border-radius:12px;background:var(--elev)}
+.sw-sec h4{margin:0 0 8px;font-size:13px;display:flex;align-items:center;gap:8px}
+.sw-sec h4 small{font-weight:400;color:var(--mut);font-size:11.5px;margin-left:auto}
+.sw-grp{padding:10px;border:1px solid var(--bd2);border-radius:10px;background:var(--panel);margin-top:8px}
+.sw-gh{display:flex;align-items:center;gap:8px;font-size:12.5px;flex-wrap:wrap}
+.sw-gh b{font-weight:600}.sw-gh .sw-cnt{color:var(--mut);font-size:11.5px;margin-left:auto;font-variant-numeric:tabular-nums}
+.sw-grid{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.sw-sq{width:24px;height:24px;border-radius:5px;border:1px solid var(--bd);background:var(--bg);display:inline-grid;place-items:center;font-size:11px;padding:0;cursor:default;color:var(--fg2)}
+button.sw-sq{cursor:pointer}button.sw-sq:hover{transform:translateY(-1px);border-color:var(--acc)}
+.sw-sq[data-st=running]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc)}
+.sw-sq[data-st=done]{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.sw-sq[data-st=failed]{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.sw-sq[data-st=queued]{border-color:var(--mut);color:var(--mut)}
+.sw-meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;font-size:11.5px;color:var(--mut)}
+.sw-cfg{margin-top:10px;font-size:12px}
+.sw-cfg summary{cursor:pointer;color:var(--mut);user-select:none}
+.sw-cfg pre{margin:8px 0 0;padding:10px;border-radius:8px;background:var(--code);border:1px solid var(--bd2);font:11.5px/1.45 "JetBrains Mono",Consolas,monospace;overflow:auto;max-height:220px}
+#diagm .card,#swarmGm .card{width:min(760px,95vw);max-height:86vh;display:flex;flex-direction:column}
+#diagPrev{margin:10px 0 0;padding:12px;border-radius:10px;border:1px solid var(--bd);background:var(--code);color:var(--fg);font:12px/1.5 "JetBrains Mono",Consolas,monospace;overflow:auto;max-height:38vh;white-space:pre-wrap;word-break:break-word}
+.diag-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.diag-bar .sp{flex:1}
+.diag-btn{background:color-mix(in srgb,var(--warn) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn) 48%,var(--bd));color:var(--fg)}
+.diag-btn:hover{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 22%,transparent)}
 #teamUsage{margin:12px 0;overflow:auto;font-size:12px}#teamUsage td,#teamUsage th{text-align:right;white-space:nowrap;padding:5px 9px}#teamUsage td:first-child,#teamUsage th:first-child{text-align:left}
 #mtabs{display:flex;gap:4px;margin-top:8px;flex-wrap:wrap}
 #mtabs button{border:none;background:transparent;border-radius:7px;padding:2px 9px;font-size:12px;color:var(--mut);font-weight:500}
@@ -492,7 +532,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 #effortBar select,#effortAuto{background:var(--hov);color:var(--fg);border:1px solid var(--bd);border-radius:8px;font:inherit;padding:3px 6px;cursor:pointer}
 #effortAuto[aria-pressed=true]{color:var(--acc);border-color:currentColor}
 #effortBar select{color-scheme:light;background-color:var(--elev)}
-[data-theme=dark] #effortBar select{color-scheme:dark}
+[data-theme=dark] #effortBar select,[data-theme=omarchy] #effortBar select{color-scheme:dark}
 #effortBar select option{background-color:var(--elev);color:var(--fg)}
 @supports (appearance:base-select){
   #effortBar select,#effortBar select::picker(select){appearance:base-select}
@@ -649,7 +689,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 .mention-item{border:1px solid transparent}.mention-item:hover{background:var(--hov)}.mention-item.on{background:rgba(37,99,235,.16);border-color:rgba(37,99,235,.55);box-shadow:inset 2px 0 0 #2563eb}
 .mention-item .mi-name{font-weight:600}.mention-item .mi-role{color:var(--mut);font-size:11.5px;margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%}
 .mention-chip,.mention-chip-input{display:inline-block;padding:1px 7px;margin:0 2px 0 0;border-radius:999px;background:rgba(37,99,235,.14);color:#2563eb;font-weight:600;border:1px solid rgba(37,99,235,.35);white-space:nowrap;user-select:all}
-[data-theme="dark"] .mention-chip,[data-theme="dark"] .mention-chip-input{background:rgba(59,130,246,.20);color:#7db7ff;border-color:rgba(96,165,250,.45)}
+[data-theme="dark"] .mention-chip,[data-theme="dark"] .mention-chip-input,[data-theme="omarchy"] .mention-chip,[data-theme="omarchy"] .mention-chip-input{background:rgba(122,162,247,.20);color:#7dcfff;border-color:rgba(122,162,247,.48)}
 .modal{position:fixed;inset:0;background:rgba(10,10,14,.45);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:40;animation:fade .15s}
 .modal .card{background:var(--panel);border:1px solid var(--bd);border-radius:18px;width:min(920px,94vw);max-height:88vh;overflow:auto;box-shadow:var(--shadow2);animation:in .2s}
 .modal .mh{display:flex;align-items:center;padding:18px 22px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--panel);z-index:1}
@@ -847,6 +887,7 @@ body:not(.be-new) #sideChatBtn,body:not(.be-new) .ops [data-op="side"]{display:n
 #stardiveDot.mock{background:#006781}
 #sdModal{--sd-bg:#F2F1ED;--sd-surface:#FCFBF8;--sd-soft:#E1F6FB;--sd-fg:#171C1F;--sd-fg2:#50595D;--sd-mut:#62696C;--sd-pri:#005D78;--sd-link:#006781;--sd-ok:#146A50;--sd-warn:#945700;--sd-bad:#B62D40;--sd-bd:#E4E3DF}
 [data-theme="dark"] #sdModal{--sd-bg:#15191C;--sd-surface:#1D2225;--sd-soft:#123D49;--sd-fg:#F6F7F5;--sd-fg2:#C6CCCE;--sd-mut:#A5AFB2;--sd-pri:#007994;--sd-link:#65D8FF;--sd-ok:#88D4B5;--sd-warn:#FFC56D;--sd-bad:#FF8D9C;--sd-bd:#3D3D3C}
+[data-theme="omarchy"] #sdModal{--sd-bg:#1a1b26;--sd-surface:#1f2335;--sd-soft:#24283b;--sd-fg:#c0caf5;--sd-fg2:#a9b1d6;--sd-mut:#7f87ad;--sd-pri:#7aa2f7;--sd-link:#7dcfff;--sd-ok:#9ece6a;--sd-warn:#e0af68;--sd-bad:#f7768e;--sd-bd:#3b4261}
 #sdModal .sd-card{width:min(1180px,96vw);height:min(90vh,860px);display:flex;flex-direction:column;background:var(--sd-bg);color:var(--sd-fg);border:1px solid var(--sd-bd);border-radius:20px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.35)}
 .sd-hdr{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--sd-surface);border-bottom:1px solid var(--sd-bd);flex-wrap:wrap}
 .sd-brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;letter-spacing:-.01em}
@@ -1032,6 +1073,7 @@ body.sd-banner-mode #sdFullBtn{display:inline-flex!important}
         <label id="fastWrap" hidden>速度<select id="fastPref"><option value="">默认</option><option value="standard">标准</option><option value="fast">快速</option></select></label>
         <label id="windowWrap" hidden>窗口<select id="windowPref"></select></label>
         <button type="button" id="sortMode" aria-pressed="false" title="开启后，新排队消息暂存本标签页；返回本会话并保持页面打开后按顺序发送。已交给网关的消息不变。">可排序队列</button>
+        <button type="button" id="swarmBtn" aria-pressed="false" title="显式开启并行 Swarm（仅在 ≥5 个独立子任务时放行，默认关闭避免简单任务误用）">🐝 Swarm</button><span id="swarmHint" hidden>≥5 独立子任务</span>
         <button type="button" id="teamChip" hidden title="退出 GenTeam，保留当前模型"></button><span id="routeLabel" role="status"></span>
       </div>
       <textarea id="inp" rows="1" placeholder="给 Claw 发消息 · 输入 / 调用技能 · Claw 回复时也可以继续发，会自动排队"></textarea>
@@ -1119,12 +1161,42 @@ body.sd-banner-mode #sdFullBtn{display:inline-flex!important}
   <div id="fvb"></div>
 </div></div>
 <div class="modal" id="stm"><div class="card">
-  <div class="mh"><h3>🩺 Claw Studio 自检</h3><button class="tb" id="strun">快速检查</button><button class="tb" id="strund" title="额外向测试会话发一条消息（花极少 token）">完整检查（含发消息）</button><button class="ib" id="stclose">✕</button></div>
+  <div class="mh"><h3>🩺 Claw Studio 自检</h3><button class="tb" id="strun">快速检查</button><button class="tb" id="strund" title="额外向测试会话发一条消息（花极少 token）">完整检查（含发消息）</button><button class="tb diag-btn" id="stsend" title="自动脱敏后发送自检报告给 AI Agent 排查">🛠️ 发给 AI 排查</button><button class="ib" id="stclose">✕</button></div>
   <div class="mb" id="stbody"></div>
 </div></div>
 <div class="modal" id="subm"><div class="card">
-  <div class="mh"><h3>🤖 子任务</h3><div id="subfilter" style="display:flex;gap:4px;margin-right:10px"></div><button class="ib" id="subclose">✕</button></div>
-  <div class="mb" id="subbody"></div>
+  <div class="mh"><h3>🤖 子任务 &amp; Swarm</h3><div id="subfilter" style="display:flex;gap:4px;margin-right:10px"></div><button class="ib" id="subclose">✕</button></div>
+  <div class="mb"><div id="swarmbody"></div><div id="subbody"></div></div>
+</div></div>
+<div class="modal" id="swarmGm"><div class="card">
+  <div class="mh"><h3>🐝 Swarm 阈值守卫</h3><button class="ib" id="swarmGclose">✕</button></div>
+  <div class="mb">
+    <div id="swarmGdesc" style="font-size:13.5px;line-height:1.6"></div>
+    <div class="hint" style="margin-top:8px">简单任务或强依赖任务使用 Swarm 会多开模型流增加 token 成本；建议默认按单兵发送。</div>
+    <div class="diag-bar" style="margin-top:16px">
+      <button class="pbtn" id="swarmGsingle" style="height:34px;padding:0 14px">按普通单兵发送（推荐）</button>
+      <button class="tb" id="swarmGforce">仍强制以 Swarm 发送</button>
+      <span class="sp"></span>
+      <button class="tb" id="swarmGcancel">取消</button>
+    </div>
+  </div>
+</div></div>
+<div class="modal" id="diagm"><div class="card">
+  <div class="mh"><h3 id="diagtitle">🛠️ 发给 AI 排查</h3><button class="ib" id="diagclose">✕</button></div>
+  <div class="mb">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px">
+      <span id="diagmeta" style="color:var(--fg2)"></span>
+      <label id="diagErrWrap" hidden style="display:inline-flex;align-items:center;gap:5px;margin-left:auto;cursor:pointer"><input type="checkbox" id="diagOnlyErr"> 仅包含 WARN / ERROR / FATAL</label>
+    </div>
+    <pre id="diagPrev"></pre>
+    <div class="diag-bar">
+      <button class="pbtn" id="diagNewSend" style="height:34px;padding:0 14px">🚀 新建排查会话并发送</button>
+      <button class="tb" id="diagFill">📝 填入当前输入框</button>
+      <button class="tb" id="diagCopy">⧉ 复制报告</button>
+      <span class="sp"></span>
+      <button class="tb" id="diagCancel">取消</button>
+    </div>
+  </div>
 </div></div>
 <div class="modal" id="bgm"><div class="card">
   <div class="mh"><h3>⏳ 后台任务</h3><div style="display:flex;gap:4px;margin-left:auto;margin-right:10px" id="bghrs"><button class="ib" data-h="24" style="width:auto;padding:0 10px;font-size:12px">24 小时</button><button class="ib" data-h="168" style="width:auto;padding:0 10px;font-size:12px">7 天</button></div><button class="ib" id="bgclose">✕</button></div>
@@ -1151,7 +1223,7 @@ body.sd-banner-mode #sdFullBtn{display:inline-flex!important}
     <select id="logsrc"><option value="gateway">Claw 网关（OpenClaw）</option><option value="launch">Claw Studio 启动器</option><option value="server">Claw Studio 服务（错误输出）</option><option value="serverout">Claw Studio 服务（标准输出）</option></select>
     <select id="loglvl"><option value="">全部级别</option><option value="WARN">警告及以上</option><option value="ERROR">仅错误</option></select>
     <input id="logq" placeholder="过滤关键字…" style="width:220px">
-    <button class="tb on" id="logfollow">⏵ 实时跟随</button><button class="tb" id="logcopy">⧉ 复制</button><button class="tb" id="logclear">清空显示</button>
+    <button class="tb on" id="logfollow">⏵ 实时跟随</button><button class="tb diag-btn" id="logsend" title="自动脱敏当前日志/错误，一键发送给 AI Agent 排查">🛠️ 发给 AI 排查</button><button class="tb" id="logcopy">⧉ 复制</button><button class="tb" id="logclear">清空显示</button>
   </div>
   <div id="logbox"></div>
   <div class="logst"><span id="logfile"></span><span id="logcount"></span><span>日志中的 API key、GitHub PAT 等密钥已自动遮盖（连接 ID、运行 ID 不是密钥，保留原样）</span></div>
@@ -1375,6 +1447,7 @@ body.sd-banner-mode #sdFullBtn{display:inline-flex!important}
 </div></div>
 <script src="/secretscan.js"></script>
 <script src="/rulecheck.js"></script>
+<script src="/swarm.js"></script>
 <script>
 // ---------- 基础 ----------
 let all=[],filter='all',selKey=null,newMode=false,es=null,runId=null,liveEl=null,wdT=null,seenChat=false,batchMode=false,batchSel=new Set();
@@ -1409,8 +1482,8 @@ const apiRaw=async(p,body)=>{const ac=body?null:new AbortController();const tm=a
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2400);}
 
 // ---------- 主题 ----------
-const THEMES=['light','dark','sepia'],TNAME={light:'浅色',dark:'深色',sepia:'护眼'},TICON={light:'☀️',dark:'🌙',sepia:'📜'};
-function applyTheme(t,quiet){document.documentElement.dataset.theme=t;localStorage.theme=t;$('#themebtn').textContent=TICON[t];$('#themebtn').title='主题：'+TNAME[t]+'（点击切换）';if(!quiet)toast('已切换到'+TNAME[t]+'主题');}
+const THEMES=['light','dark','sepia','omarchy'],TNAME={light:'浅色',dark:'深色',sepia:'护眼',omarchy:'Omarchy'},TICON={light:'☀️',dark:'🌙',sepia:'📜',omarchy:'💠'},TMETA={light:'#4f46e5',dark:'#0f0f12',sepia:'#f3ecdc',omarchy:'#1a1b26'};
+function applyTheme(t,quiet){if(!THEMES.includes(t))t='light';document.documentElement.dataset.theme=t;localStorage.theme=t;$('#themebtn').textContent=TICON[t];$('#themebtn').title='主题：'+TNAME[t]+'（点击切换）';const mc=document.querySelector('meta[name=theme-color]');if(mc)mc.content=TMETA[t]||'#4f46e5';if(!quiet)toast('已切换到 '+TNAME[t]+' 主题');}
 applyTheme(localStorage.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'),true);
 $('#themebtn').onclick=()=>applyTheme(THEMES[(THEMES.indexOf(document.documentElement.dataset.theme)+1)%THEMES.length]);
 
@@ -1804,7 +1877,7 @@ if(BACKEND==='new')activityToggle();
 $('#rawbtn').onclick=()=>setRawView(!rawView);
 $('#rawbtn').classList.toggle('on',rawView);
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){$('#subm').style.display='none';$('#logm').style.display='none';if(!memDirty())$('#memm').style.display='none';$('#fv').style.display='none';if($('#lb').style.display==='flex')lbClose();$('#cronm').style.display='none';$('#usem').style.display='none';if($('#bgm').style.display==='flex')closeBg();closePops();}
+  if(e.key==='Escape'){$('#diagm').style.display='none';$('#swarmGm').style.display='none';$('#subm').style.display='none';$('#logm').style.display='none';if(!memDirty())$('#memm').style.display='none';$('#fv').style.display='none';if($('#lb').style.display==='flex')lbClose();$('#cronm').style.display='none';$('#usem').style.display='none';if($('#bgm').style.display==='flex')closeBg();closePops();}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#newbtn').click();}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='o'){e.preventDefault();setRawView(!rawView);}
 });
@@ -2301,6 +2374,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncHistor
 async function open(key){
   if($('#main').classList.contains('team-view'))closeTeamChat();
   document.body.classList.remove('side-open');
+  setSwarmMode(false);
   switchDraft(key);resetHistory();
   if(BACKEND!=='new')setTimeout(loadSubs,300);else{clearTimeout(open.subTimer);open.subTimer=setTimeout(loadSubs,400);}
   if(queue.length){queue.length=0;renderQueue();}if(BACKEND!=='new')quote=null;editing=null;if(typeof renderQ==='function')renderQ();$('#main').classList.remove('home');newMode=false;setBusy(null);liveEl=null;
@@ -2596,7 +2670,7 @@ function selectedTeam(){
   return a||null;
 }
 function showTeam(){
-  const a=selectedTeam(),chip=$('#teamChip');chip.hidden=!a;
+  const a=selectedTeam(),chip=$('#teamChip');chip.hidden=!a;if(a&&typeof swarmMode!=='undefined'&&swarmMode)setSwarmMode(false);
   if(a)chip.textContent='GenTeam · '+(teamNames[a]||'?')+' ×';
 }
 function clearTeam(){const s=all.find(x=>x.key===selKey);if(newMode||!selKey)newTeam=null;else if(s)localStorage.removeItem(teamStorage(s));showTeam();}
@@ -3030,9 +3104,20 @@ async function sendNative(text,draftQuote){
     const uploadedFiles=attachments.length?await uploadItems(attachments,'chat',msg=>{if(here())delivery(msg);}):[];
     if(!here()||!intact())throw Error('草稿或会话已经更改');
     if(attachments.length)delivery(runId?'提交至队列…':'正在提交…');
-    const body={key,create,submissionId,message:text,files:[],uploadedFiles,sessionId:sid,followup:!!runId,model,workspace,thinkingLevel,goalAt,team};
+    let useSwarm=false,swarmForce=false;
+    if(swarmMode&&!text.startsWith('/')&&!team&&window.SwarmGuard){
+      const g=window.SwarmGuard.guard(text,{team});
+      if(g.allow){useSwarm=true;}
+      else if(g.canForce){
+        const pick=await askSwarmGuard(g);
+        if(pick==='cancel'){if(v)v.sending=false;delivery('');quote=draftQuote;renderQ();return;}
+        if(pick==='force'){useSwarm=true;swarmForce=true;}
+      }else{toast(g.reason+'，已按普通模式发送');}
+    }
+    const body={key,create,submissionId,message:text,files:[],uploadedFiles,sessionId:sid,followup:!!runId,model,workspace,thinkingLevel,goalAt,team,swarm:useSwarm||undefined,swarmForce:swarmForce||undefined};
     uncertain.set(slot,{key,submissionId,message:text,team,model,workspace,thinkingLevel,attachments,draft,sid,goalAt});rememberInput(key,submissionId);
     const r=await api('/api/send',body);
+    if(useSwarm){setSwarmMode(false);toast(swarmForce?'已强制按 Swarm 发送（本轮生效）':'已按 Swarm 并行模式发送（本轮生效）');}
     if(r.redacted)toast('检测到敏感信息，已在发送前脱敏为 ***');
     lastSentSet(origin||key,draft);
     if(create&&team&&r.sessionId){localStorage.setItem(teamStorage(r),team);if(here())newTeam=null;}
@@ -3137,7 +3222,7 @@ $('#sendb').onclick=async()=>{
   if(runId&&!editing&&!text&&!files.length){try{const v=historyView,rid=runId;const r=await api('/api/abort',{key:selKey,runId:rid,sessionId:v?.sid});if(r.aborted===false){deadRuns.add(rid);if(runId===rid)setBusy(null);toast('该任务已结束或已变更');}if(v)syncHistory(v);if(r.aborted!==false&&queue.length)toast('已停止，排队的 '+queue.length+' 条消息会继续发送');}catch(e){toast('停止失败：'+e.message);}return;}
   return sendMsg();
 };
-$('#newbtn').onclick=()=>{document.body.classList.remove('side-open');newTeam=null;stagedModel=null;stagedEffort=null;switchDraft('__new__');resetHistory();pendingWs=undefined;setTimeout(loadWs,0);$('#main').classList.remove('home');if(es)es.close();newMode=true;selKey=null;qState.key=null;renderQuestionDock();setBusy(null);render();$('#comp').style.display='block';setModelSel(defModel);$('#hdr h2').textContent='新对话';$('#hdr .k').textContent='发送第一条消息后创建';hero(true);$('#inp').focus();};
+$('#newbtn').onclick=()=>{document.body.classList.remove('side-open');newTeam=null;setSwarmMode(false);stagedModel=null;stagedEffort=null;switchDraft('__new__');resetHistory();pendingWs=undefined;setTimeout(loadWs,0);$('#main').classList.remove('home');if(es)es.close();newMode=true;selKey=null;qState.key=null;renderQuestionDock();setBusy(null);render();$('#comp').style.display='block';setModelSel(defModel);$('#hdr h2').textContent='新对话';$('#hdr .k').textContent='发送第一条消息后创建';hero(true);$('#inp').focus();};
 
 function goHome(){if($('#main').classList.contains('team-view'))closeTeamChat();document.body.classList.remove('side-open');newTeam=null;switchDraft('__new__');resetHistory();if(es)es.close();newMode=true;selKey=null;qState.key=null;renderQuestionDock();setBusy(null);if(all.length)render();$('#main').classList.add('home');$('#comp').style.display='block';setModelSel(defModel);hero(false);}
 $('#homebtn').onclick=goHome;
@@ -3333,17 +3418,64 @@ function fullSearch(){
 $('#q').oninput=()=>{render();fullSearch();};
 
 // ===================== 子任务面板 =====================
-let subAll=[],subParent='',subTimer=null;
+let subAll=[],swarmData={groups:[],limits:null,configSnippet:''},subParent='',subTimer=null,swarmMode=false;
+function setSwarmMode(on){swarmMode=!!on;const b=$('#swarmBtn'),h=$('#swarmHint');if(b)b.setAttribute('aria-pressed',String(swarmMode));if(h)h.hidden=!swarmMode;}
+function askSwarmGuard(g){return new Promise(resolve=>{
+  const m=$('#swarmGm'),d=$('#swarmGdesc');
+  d.innerHTML='<b>未自动放行 Swarm</b><br>'+esc(g.reason)+'<br><span style="color:var(--mut);font-size:12px">检测到约 '+esc(String(g.itemCount))+' 项 / 建议门槛 ≥ '+esc(String(g.minItems))+' 项</span>';
+  m.style.display='flex';
+  const done=v=>{m.style.display='none';resolve(v);};
+  $('#swarmGsingle').onclick=()=>done('single');
+  $('#swarmGforce').onclick=()=>done('force');
+  $('#swarmGcancel').onclick=()=>done('cancel');
+  $('#swarmGclose').onclick=()=>done('cancel');
+  m.onclick=e=>{if(e.target===m)done('cancel');};
+});}
+if($('#swarmBtn'))$('#swarmBtn').onclick=()=>{
+  if(selectedTeam()){toast('当前处于 GenTeam 模式，请先退出团队模式再开启 Swarm');return;}
+  setSwarmMode(!swarmMode);
+  toast(swarmMode?'已开启本轮 Swarm 模式（≥5 独立子任务才放行）':'已关闭 Swarm 模式');
+};
+function renderSwarmSection(){
+  const el=$('#swarmbody');if(!el)return;
+  const groups=(swarmData.groups||[]).filter(g=>!subParent||g.parentKey===subParent);
+  const swIcon={running:'●',done:'✓',failed:'✕',queued:'·'};
+  const swTitle={running:'运行中',done:'已完成',failed:'失败/停止',queued:'排队中'};
+  let h='<div class="sw-sec"><h4>🐝 Swarm 并行组<small>'+(groups.length?(groups.length+' 组 · '+(groups.filter(g=>g.active).length)+' 活跃'):'暂无 Swarm 批次')+'</small></h4>';
+  if(groups.length){
+    h+=groups.slice(0,12).map(g=>{
+      const squares=(g.children||[]).slice(0,64).map(c=>{
+        const st=swTitle[c.status]?c.status:'queued',lbl=(c.label||c.sessionKey.split(':').pop().slice(0,8))+' · '+swTitle[st];
+        return c.sessionKey?'<button type="button" class="sw-sq" data-st="'+st+'" data-view="'+esc(c.sessionKey)+'" title="'+esc(lbl)+'">'+swIcon[st]+'</button>':'<span class="sw-sq" data-st="'+st+'" title="'+esc(lbl)+'">'+swIcon[st]+'</span>';
+      }).join('');
+      const extra=g.total>(g.children||[]).length?'<span class="sw-sq" data-st="queued" title="还有 '+(g.total-g.children.length)+' 个">+'+(g.total-g.children.length)+'</span>':'';
+      return '<div class="sw-grp"><div class="sw-gh"><b>'+esc(g.parentTitle||g.groupId)+'</b><span class="pill '+(g.active?'run':'ok')+'">'+(g.active?'进行中':'已落定')+'</span><span class="sw-cnt">'+(g.done+g.failed)+' / '+g.total+' 已结束</span></div>'+
+        (squares?'<div class="sw-grid">'+squares+extra+'</div>':'')+
+        '<div class="sw-meta"><span>排队 '+g.queued+'</span><span>运行 '+g.running+'</span><span>完成 '+g.done+'</span><span>失败/停止 '+g.failed+'</span>'+(g.updatedAt?'<span>'+fmtS(g.updatedAt)+'</span>':'')+'</div></div>';
+    }).join('');
+  }else{
+    h+='<div class="hint">默认关闭，绝不给简单任务误开。在输入框上方点击 <b>🐝 Swarm</b> 显式开启；检测不到 ≥5 个独立子任务时会先拦截提醒。</div>';
+  }
+  if(swarmData.configSnippet){
+    h+='<details class="sw-cfg"><summary>推荐 openclaw.json 硬护栏模板（可选，防止套娃与失控）</summary><pre>'+esc(swarmData.configSnippet)+'</pre><button type="button" class="tb" id="swCfgCopy" style="margin-top:6px">⧉ 复制配置片段</button></details>';
+  }
+  h+='</div>';
+  el.innerHTML=h;
+  const cp=$('#swCfgCopy');if(cp)cp.onclick=()=>navigator.clipboard.writeText(swarmData.configSnippet).then(()=>toast('已复制 Swarm 推荐配置'));
+}
 const SUBST={running:['run','运行中'],done:['ok','已完成'],aborted:['off','已停止'],error:['err','出错'],unknown:['off','未知']};
 function titleOfKey(k){const s=all.find(x=>x.key===k);return s?title(s).slice(0,40):k.split(':').pop();}
 async function loadSubs(){if(document.hidden)return;
-  try{const rows=await api('/api/subagents');if(!Array.isArray(rows))return;subAll=rows;}catch{return;}
+  try{const [rows,sw]=await Promise.all([api('/api/subagents'),BACKEND==='new'?api('/api/swarm').catch(()=>null):Promise.resolve(null)]);if(!Array.isArray(rows))return;subAll=rows;if(sw&&Array.isArray(sw.groups))swarmData=sw;}catch{return;}
+  const swAct=(swarmData.groups||[]).filter(g=>g.active).length;
   const run=subAll.filter(s=>s.status==='running').length;
-  $('#subtoolN').style.display=subAll.length?'':'none';$('#subtoolN').textContent=run?run+' 运行中':subAll.length;
+  const badgeTotal=subAll.length+(swarmData.groups||[]).length;
+  $('#subtoolN').style.display=badgeTotal?'':'none';$('#subtoolN').textContent=(run||swAct)?((run||swAct)+' 运行中'):badgeTotal;
   const mine=selKey?subAll.filter(s=>s.parent===selKey):[];const mr=mine.filter(s=>s.status==='running').length;
-  $('#subb').classList.toggle('show',mine.length>0);
-  $('#subb').innerHTML=(mr?'<span class="spin"></span>':'🤖')+' '+mine.length+' 个子任务'+(mr?'（'+mr+' 运行中）':'');
-  if($('#subm').style.display==='flex')renderSubs();
+  const mySw=selKey?(swarmData.groups||[]).filter(g=>g.parentKey===selKey):[];const mySwAct=mySw.filter(g=>g.active).length;
+  $('#subb').classList.toggle('show',mine.length>0||mySw.length>0);
+  $('#subb').innerHTML=((mr||mySwAct)?'<span class="spin"></span>':mySw.length?'🐝':'🤖')+' '+(mine.length?mine.length+' 个子任务':'')+(mine.length&&mySw.length?' · ':'')+(mySw.length?mySw.length+' Swarm':'')+((mr||mySwAct)?'（进行中）':'');
+  if($('#subm').style.display==='flex'){renderSwarmSection();renderSubs();}
 }
 function renderSubs(){
   const parents=[...new Set(subAll.map(s=>s.parent))];
@@ -3359,13 +3491,13 @@ function renderSubs(){
       '<div class="sb"><button class="tb" data-view="'+esc(s.key)+'">📄 查看完整记录</button>'+(s.status==='running'&&(BACKEND!=='new'||s.runId&&s.sessionId)?'<button class="tb" data-stop="'+esc(s.key)+'" style="color:var(--bad)">⏹ 停止</button>':'')+'</div></div>';}).join(''):
     '<div class="hint" style="padding:30px;text-align:center">还没有子任务。<br>Claw 遇到可以并行的工作（比如同时查几个网站、同时处理几个文件）时会派出子任务，进度会显示在这里。</div>';
 }
-function openSubs(parent){subParent=parent||'';$('#subm').style.display='flex';loadSubs();clearInterval(subTimer);subTimer=setInterval(loadSubs,3000);}
+function openSubs(parent){subParent=parent||'';$('#subm').style.display='flex';renderSwarmSection();loadSubs();clearInterval(subTimer);subTimer=setInterval(loadSubs,3000);}
 $('#subtool').onclick=()=>openSubs('');
 $('#subb').onclick=()=>openSubs(selKey);
 $('#subclose').onclick=()=>{$('#subm').style.display='none';clearInterval(subTimer);};
 $('#subm').onclick=async e=>{
   if(e.target.id==='subm'){$('#subm').style.display='none';clearInterval(subTimer);return;}
-  const f=e.target.closest('[data-p]');if(f){subParent=f.dataset.p;renderSubs();return;}
+  const f=e.target.closest('[data-p]');if(f){subParent=f.dataset.p;renderSwarmSection();renderSubs();return;}
   const o=e.target.closest('[data-open]');if(o){$('#subm').style.display='none';clearInterval(subTimer);open(o.dataset.open);return;}
   const v=e.target.closest('[data-view]');if(v){$('#subm').style.display='none';clearInterval(subTimer);open(v.dataset.view);return;}
   const s=e.target.closest('[data-stop]');if(s){if(!confirm('停止这个子任务？'))return;try{const item=subAll.find(x=>x.key===s.dataset.stop);const ack=await api('/api/subagents/abort',{key:s.dataset.stop,sessionId:item?.sessionId,runId:item?.runId});toast(ack.aborted===false?'任务已变化或已结束':'已请求停止，正在核对状态');loadSubs();}catch(err){toast('⚠️ '+err.message);}}
@@ -3469,6 +3601,78 @@ $('#loglvl').onchange=renderLogs;$('#logq').oninput=renderLogs;
 $('#logfollow').onclick=()=>{logFollow=!logFollow;$('#logfollow').classList.toggle('on',logFollow);$('#logfollow').textContent=logFollow?'⏵ 实时跟随':'⏸ 已暂停';startLogs();if(logFollow)$('#logbox').scrollTop=1e9;};
 $('#logcopy').onclick=()=>{navigator.clipboard.writeText($('#logbox').innerText).then(()=>toast('已复制当前显示的日志'));};
 $('#logclear').onclick=()=>{logLines=[];renderLogs();};
+let lastSelftestReport=null,diagCtx=null;
+function redactDiagText(raw){
+  let text=String(raw||''),count=0;
+  const sub=(re,rep)=>{text=text.replace(re,m=>{count++;return typeof rep==='function'?rep(m):rep;});};
+  if(window.SecretScan){
+    const hits=window.SecretScan.scan(text);
+    if(hits&&hits.length){text=window.SecretScan.redact(text,hits);count+=hits.length;}
+  }
+  sub(/gsk-[A-Za-z0-9_\-]{24,}|github_pat_[A-Za-z0-9_]{24,}|ghp_[A-Za-z0-9]{24,}|(?<![A-Za-z])sk-(?:proj-)?[A-Za-z0-9_\-]{24,}|AIza[0-9A-Za-z_\-]{28,}/g,'[REDACTED]');
+  sub(/(Bearer\s+)[A-Za-z0-9._\-]{16,}/gi,m=>m.split(/\s+/)[0]+' [REDACTED]');
+  sub(/((?:api[_ -]?key|token|secret|password|passwd|authorization)\s*[:=]\s*["']?)([^\s"',;\n]{8,})/gi,m=>{const p=m.match(/^((?:api[_ -]?key|token|secret|password|passwd|authorization)\s*[:=]\s*["']?)/i);return (p?p[1]:'')+'[REDACTED]';});
+  return {text,count};
+}
+function buildLogDiag(onlyErr){
+  const q=$('#logq').value.trim().toLowerCase(),lv=$('#loglvl').value,min=lv?LVLN[lv]:-1;
+  let vis=logLines.filter(l=>(LVLN[l.lvl]??2)>=min&&(!q||(l.msg+' '+l.src).toLowerCase().includes(q)));
+  if(onlyErr){const ew=vis.filter(l=>(LVLN[l.lvl]??2)>=3);if(ew.length)vis=ew;}
+  const tail=vis.slice(-80);
+  const srcName=$('#logsrc').options[$('#logsrc').selectedIndex]?.text||$('#logsrc').value;
+  const body=tail.map(l=>'['+(l.t||'')+'] '+l.lvl+(l.src?' ['+l.src+']':'')+' '+l.msg.slice(0,800)).join('\n').slice(-12000);
+  const raw='请帮我排查以下 Claw Studio 实时日志中的异常，指出根因、影响范围和最小修复步骤：\n\n- 日志来源：'+srcName+'\n- 文件：'+($('#logfile').textContent||'未知')+'\n- 当前筛选：'+(lv||'全部级别')+(q?' · 关键词「'+q+'」':'')+'\n- 附带行数：'+tail.length+'（总缓存 '+logLines.length+' 行）\n\n```log\n'+(body||'（当前无匹配日志）')+'\n```';
+  const rd=redactDiagText(raw);
+  return {text:rd.text,redacted:rd.count,meta:'日志 '+tail.length+' 行'+(rd.count?' · 已脱敏 '+rd.count+' 处敏感信息':' · 未发现敏感凭据')};
+}
+function buildSelftestDiag(){
+  const r=lastSelftestReport;if(!r)return null;
+  const s=r.summary||{ok:0,warn:0,fail:0};
+  const issues=(r.results||[]).filter(x=>x.status!=='ok');
+  const lines=issues.length?issues.map(x=>'- ['+x.status.toUpperCase()+'] '+x.name+'（'+x.group+'）：'+x.detail+(x.fix?'\n  建议修复方向：'+x.fix:'')).join('\n'):'- 全部检查均通过（可帮我做一次预防性复核）';
+  const raw='请帮我排查以下 Claw Studio 自检报告，逐项说明原因、风险和可直接执行的修复步骤：\n\n- 结果摘要：'+s.ok+' 通过 / '+s.warn+' 警告 / '+s.fail+' 失败\n- 版本：'+(r.backend==='dsh'?'DeepSeek Harness':('Claw '+(r.claw||'?')+' · OpenClaw '+(r.openclaw||'?')))+'\n- 时间：'+fmtS(r.at)+'\n\n问题明细：\n'+lines;
+  const rd=redactDiagText(raw);
+  return {text:rd.text,redacted:rd.count,meta:'自检 '+s.fail+' 失败 / '+s.warn+' 警告'+(rd.count?' · 已脱敏 '+rd.count+' 处敏感信息':' · 未发现敏感凭据')};
+}
+function openDiagModal(kind){
+  diagCtx={kind};
+  const isLog=kind==='log';
+  $('#diagtitle').textContent=isLog?'🛠️ 发送实时日志给 AI 排查':'🛠️ 发送自检报告给 AI 排查';
+  $('#diagErrWrap').hidden=!isLog;
+  if(isLog){
+    const hasEW=logLines.some(l=>(LVLN[l.lvl]??2)>=3);
+    $('#diagOnlyErr').checked=hasEW;
+  }
+  const built=isLog?buildLogDiag($('#diagOnlyErr').checked):buildSelftestDiag();
+  if(!built){toast('暂无可发送的报告');return;}
+  $('#diagPrev').textContent=built.text;
+  $('#diagmeta').textContent=built.meta;
+  diagCtx.built=built;
+  $('#diagm').style.display='flex';
+}
+$('#diagOnlyErr').onchange=()=>{if(diagCtx&&diagCtx.kind==='log'){const b=buildLogDiag($('#diagOnlyErr').checked);diagCtx.built=b;$('#diagPrev').textContent=b.text;$('#diagmeta').textContent=b.meta;}};
+$('#diagclose').onclick=$('#diagCancel').onclick=()=>$('#diagm').style.display='none';
+$('#diagm').onclick=e=>{if(e.target.id==='diagm')$('#diagm').style.display='none';};
+$('#diagCopy').onclick=()=>{if(diagCtx?.built)navigator.clipboard.writeText(diagCtx.built.text).then(()=>toast('已复制脱敏报告'));};
+$('#diagFill').onclick=()=>{
+  if(!diagCtx?.built)return;
+  $('#diagm').style.display='none';$('#logm').style.display='none';clearInterval(logTimer);$('#stm').style.display='none';
+  setSwarmMode(false);
+  const inp=$('#inp');inp.value=inp.value.trim()?(inp.value.trim()+'\n\n'+diagCtx.built.text):diagCtx.built.text;
+  autosize();syncSend();inp.focus();toast('已填入输入框（已脱敏）');
+};
+$('#diagNewSend').onclick=async()=>{
+  if(!diagCtx?.built)return;
+  const txt=diagCtx.built.text;
+  $('#diagm').style.display='none';$('#logm').style.display='none';clearInterval(logTimer);$('#stm').style.display='none';
+  setSwarmMode(false);
+  $('#newbtn').click();
+  await new Promise(r=>setTimeout(r,80));
+  $('#inp').value=txt;autosize();syncSend();
+  toast('正在新建排查会话并发送…');
+  await sendMsg();
+};
+$('#logsend').onclick=()=>{if(!logLines.length){toast('当前没有日志可发送');return;}openDiagModal('log');};
 
 // ---------- 上下文占用环 ----------
 const fmtN=n=>n>=1e6?(n/1e6).toFixed(n>=1e7?0:2)+'M':n>=1e3?(n/1e3).toFixed(n>=1e5?0:1)+'K':String(n||0);
@@ -3627,14 +3831,18 @@ $('#usem').onclick=e=>{if(e.target.id==='usem')$('#usem').style.display='none';c
 // ---------- 自检 ----------
 const SI={ok:'✅',warn:'⚠️',fail:'❌'};
 function renderSelftest(r){
+  lastSelftestReport=r||null;
+  const stSendBtn=$('#stsend');if(stSendBtn)stSendBtn.disabled=!r;
   if(!r){$('#stbody').innerHTML='<div class="hint">还没有自检记录，点上方「快速检查」。</div>';return;}
   const s=r.summary,vc=r.versionChangedFrom;
   $('#stbody').innerHTML='<div style="margin:4px 0 12px;font-size:13px">'+(s.fail?'❌ <b>'+s.fail+' 项失败</b>':s.warn?'⚠️ 全部可用，'+s.warn+' 项需留意':'✅ <b>全部正常</b>')+
     ' · '+s.ok+' 通过 / '+s.warn+' 警告 / '+s.fail+' 失败 · '+(r.backend==='dsh'?'DeepSeek Harness':('Claw '+esc(r.claw||'?')+' · OpenClaw '+esc(r.openclaw||'?')))+' · '+fmtS(r.at)+
     (vc&&(vc.claw||vc.openclaw)?'<br><span class="hint">由版本变化自动触发：'+esc(vc.claw||'?')+' → '+esc(r.claw)+'，OpenClaw '+esc(vc.openclaw||'?')+' → '+esc(r.openclaw)+'</span>':'')+'</div>'+
     r.results.map(x=>'<div class="str"><span class="si">'+SI[x.status]+'</span><div class="sn">'+esc(x.name)+'<small>'+esc(x.group)+'</small></div><div class="sd">'+esc(x.detail)+(x.status!=='ok'&&x.fix?'<span class="sf">修复方向：'+esc(x.fix)+'</span>':'')+'</div></div>').join('')+
-    (s.fail||s.warn?'<div class="hint" style="margin-top:12px">把这个页面截图发给 Claw，说「Claw Studio 自检有问题，帮我修」即可。</div>':'');
+    (s.fail||s.warn?'<div class="diag-bar" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd2)"><span class="hint">发现异常？可直接把脱敏报告发给 AI 排查：</span><button type="button" class="tb diag-btn" id="stsendInline">🛠️ 一键发给 AI 排查</button></div>':'');
+  const sib=$('#stsendInline');if(sib)sib.onclick=()=>openDiagModal('selftest');
 }
+if($('#stsend'))$('#stsend').onclick=()=>{if(!lastSelftestReport){toast('请先运行一次自检');return;}openDiagModal('selftest');};
 async function runST(deep){$('#stbody').innerHTML='<div class="hint">检查中…'+(deep?'（含一次真实发消息，最多 60 秒）':'')+'</div>';try{renderSelftest(await api('/api/selftest'+(deep?'?deep=1':'')));}catch(e){$('#stbody').innerHTML='<div class="hint">自检本身失败：'+esc(e.message)+'（Studio 服务可能需要重启）</div>';}}
 $('#stbtn').onclick=async()=>{$('#stm').style.display='flex';try{renderSelftest(await api('/api/selftest?last=1'));}catch{renderSelftest(null);}};
 $('#strun').onclick=()=>runST(false);$('#strund').onclick=()=>runST(true);

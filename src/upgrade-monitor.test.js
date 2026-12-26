@@ -7,6 +7,7 @@ const path = require('node:path');
 const {
   compareVersions,
   isNewerVersion,
+  selectLatestSafeNode,
   classifyReleaseFeatures,
   redactLog,
   normalizeConfig,
@@ -85,6 +86,11 @@ test('createUpgradeMonitor checks remote versions, stores summaries, and acks un
       fetchJson: async url => {
         if (url.includes('registry.npmjs.org/openclaw')) return { 'dist-tags': { latest: '2026.12.20' } };
         if (url.includes('registry.npmjs.org/%40deepseek-ai%2Fdsh')) return { 'dist-tags': { latest: '0.3.0-rc.4', next: '0.3.0-rc.5', alpha: '0.4.0-alpha.1' } };
+        if (url.includes('nodejs.org/dist/index.json')) return [
+          { version: 'v26.15.1', date: '2026-12-09', lts: false, security: true },
+          { version: 'v24.24.0', date: '2026-12-07', lts: 'Krypton', security: true },
+          { version: 'v24.22.3', date: '2026-11-10', lts: 'Krypton', security: true },
+        ];
         throw new Error('not found');
       },
       analyzeFn: async ({ component, from, to }) => ({
@@ -155,6 +161,27 @@ test('stripNoise and extractChineseSection remove HTML tags, anchor links, and b
   assert.equal(cn.includes('Improvements'), false);
   assert.ok(cn.includes('优化 Bash 工具兼容性'));
   assert.equal(stripNoise('Read [docs](https://docs.openclaw.ai/foo) now').includes('https://'), false);
+});
+
+test('selectLatestSafeNode stays on current LTS major line and flags security updates', () => {
+  const idx = [
+    { version: 'v26.15.1', date: '2026-12-09', lts: false, security: true },
+    { version: 'v25.9.0', date: '2026-12-01', lts: false, security: false },
+    { version: 'v24.24.0', date: '2026-12-07', lts: 'Krypton', security: true },
+    { version: 'v24.23.0', date: '2026-11-30', lts: 'Krypton', security: false },
+    { version: 'v24.22.3', date: '2026-11-10', lts: 'Krypton', security: true },
+  ];
+  const behind = selectLatestSafeNode(idx, '24.22.3');
+  assert.equal(behind.major, 24);
+  assert.equal(behind.latest, '24.24.0');
+  assert.equal(behind.available, true);
+  assert.equal(behind.securityAvailable, true);
+  assert.deepEqual(behind.securityReleases, ['24.24.0']);
+
+  const current = selectLatestSafeNode(idx, '24.24.0');
+  assert.equal(current.latest, '24.24.0');
+  assert.equal(current.available, false);
+  assert.equal(current.securityAvailable, false);
 });
 
 test('condenseOpenClawChangelog prioritizes relevant sections over unused channels', () => {
