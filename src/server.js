@@ -630,6 +630,17 @@ const routes = {
       res.end(body);
     } catch { res.writeHead(404); res.end('not found'); }
   },
+  'GET /chrome-monitor/file': (u, res) => {
+    const n = u.searchParams.get('name') || '';
+    const allowed = ['chrome-watch.ps1', 'install-chrome-watch.ps1', 'chrome-stats-server.mjs', 'install-chrome-guard.ps1', 'chrome-guard-extension.zip'];
+    if (!allowed.includes(n)) return send(res, 404, { error: 'not found' });
+    try {
+      const body = fs.readFileSync(path.join('/opt/claw-runtime/workspace/chrome-monitor', n));
+      const ctype = n.endsWith('.zip') ? 'application/zip' : 'text/plain; charset=utf-8';
+      res.writeHead(200, { 'Content-Type': ctype, 'Cache-Control': 'no-store', 'Content-Length': body.length });
+      res.end(body);
+    } catch { res.writeHead(404); res.end('not found'); }
+  },
   'GET /': async (u, res) => {
     const newUp = await portOpen(newBackend.versions().port || 28816);
     const saved = readStudioPrefs().backend;
