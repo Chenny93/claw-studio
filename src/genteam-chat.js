@@ -299,7 +299,16 @@ module.exports = function createTeamChat({ dataDir, newBackend, team, uploadDir 
         const scoped = sliceRowsForTarget(rows, t, isLatest);
         if (scoped.length) {
           process = extractProcess(scoped);
-          if (process.finalText) fullText = process.finalText;
+          if (process.finalText) {
+            // A capped history projection must not replace its complete live final.
+            // Otherwise committed history stays authoritative (including corrections).
+            const marker = '...(truncated)...';
+            const committed = process.finalText.trimEnd();
+            const prefix = committed.endsWith(marker) ? committed.slice(0, -marker.length).trimEnd() : '';
+            const moreComplete = prefix && fullText.startsWith(prefix) && fullText.length > prefix.length &&
+              !fullText.trimEnd().endsWith(marker);
+            if (!moreComplete) fullText = process.finalText;
+          }
         }
       } catch {}
     }

@@ -3,9 +3,15 @@
 const fs = require('fs'), path = require('path'), { pathToFileURL } = require('url');
 const platform = require('./platform'), { splitAttached, resolveImagePath, fileSizeOrNull } = require('./attach');
 
+// chat.history otherwise projects only 8k characters per text block. Keep the
+// same bounded budget as GenTeam on initial reads and every cursor page.
+const HISTORY_MAX_CHARS = 200000;
+
 module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(), port = Number(process.env.CS_OPENCLAW_PORT)||28816 } = {}) {
   const CONNECTOR = path.join(runtimeDir, 'connector', 'gw-new.mjs');
   let gwP = null;
+  const guard = require('./traffic-guard').trafficGuard(abort);
+  const limited = new WeakSet();
   const outputWatchers = new Set();
   function onOutput(fn) {
     outputWatchers.add(fn);
@@ -18,6 +24,7 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
       const g = m.createNewGateway({ port });
       if (typeof g.on === 'function') g.on(f => {
         try {
+          if (guard.observe(f)) limited.add(f);
           if (!f || f.event !== 'chat') return;
           if (!normalized.has(f)) normalized.set(f, normalize(f));
           const n = normalized.get(f), p = n && n.payload;
@@ -114,7 +121,7 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
     return (r.sessions || []).filter(s => !/:subagent:/.test(s.key) && !/:genteam:/.test(s.key)).map(s => Object.assign(mapSession(s), { archived: !!s.archived })).sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
   }
   async function transcript(key) {
-    return project((await call('chat.history', { sessionKey: key, limit: 500 }, 30000)).messages || []);
+    return project((await call('chat.history', { sessionKey: key, limit: 500, maxChars: HISTORY_MAX_CHARS }, 30000)).messages || []);
   }
   function queueRows(page){
     const receipts=new Map((page.inputReceipts||[]).map(r=>[r.runId,r]));
@@ -144,9 +151,11 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
     return {cancelled:!!latest?.cancelled,reason:latest?.state==='consumed'?'not-queued':'unconfirmed'};
   }
   async function history(key, cursor, ids = [], finalOnly = false, activity = false, opts = {}) {
-    const p = { sessionKey:key, limit:160 };
+    const requested = Number(opts?.maxChars);
+    const maxChars = Number.isFinite(requested) && requested > 0
+      ? Math.min(500000, Math.max(8000, Math.floor(requested))) : HISTORY_MAX_CHARS;
+    const p = { sessionKey:key, limit:160, maxChars };
     if (opts && opts.limit) p.limit = Math.min(500, Math.max(1, Number(opts.limit) || 160));
-    if (opts && opts.maxChars) p.maxChars = Math.min(500000, Math.max(8000, Number(opts.maxChars) || 8000));
     if (cursor) p.cursor = cursor;
     if (ids.length) p.inputRunIds = ids.slice(-32);
     const r = await call('chat.history', p, 18000);
@@ -294,7 +303,11 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
       p.queueMode='followup';
     }
     if (attachments?.length) p.attachments=attachments;
-    const submit=async()=>{const receipt=await call('chat.send',p,120000);if(sessionId&&!followup&&key.startsWith('agent:')&&!receipt?.error)saveTopic(sessionId,cleanUser(message));return receipt;};
+    const submit=async()=>{
+      // Only own standalone Studio sends; never cancel the active parent of a queued input.
+      if (!followup) guard.track(key,submissionId,sessionId);
+      const receipt=await call('chat.send',p,120000);
+      if(sessionId&&!followup&&key.startsWith('agent:')&&!receipt?.error)saveTopic(sessionId,cleanUser(message));return receipt;};
     try { return await submit(); }
     catch (e) {
       if (!/archiv|cold|TRANSCRIPT_COLD/i.test(e.message || '')) throw e;
@@ -352,6 +365,10 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
       const chatPayload = { runId: p.runId, sessionKey: p.sessionKey, state: p.state, errorMessage: errMsg, message: { role: 'assistant', content: [{ type: 'text', text: t }] } };
       if (p.errorDetail && typeof p.errorDetail === 'object') chatPayload.errorDetail = p.errorDetail;
       if (p.errorKind) chatPayload.errorKind = p.errorKind;
+      if (limited.has(f)) {
+        chatPayload.errorKind = 'rate_limit';
+        chatPayload.errorMessage = '模型持续限流，已停止本轮自动重试。请稍后再试或切换模型。';
+      }
       if (p.stopReason) chatPayload.stopReason = p.stopReason;
       return { event: 'chat', payload: chatPayload };
     }
@@ -429,6 +446,9 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
         write({event:'workbench.changed',payload:{sessionKey:key}});return;
       }
       if (!key || f.payload?.sessionKey!==key) return;
+      if (!finalOnly && require('./traffic-guard').retryNumber(f)) {
+        write(f); return;
+      }
       if (!normalized.has(f)) normalized.set(f,normalize(f));
       const n=normalized.get(f); if(!n)return;
       if(finalOnly){

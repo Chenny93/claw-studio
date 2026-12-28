@@ -1149,7 +1149,7 @@ body.sd-banner-mode #sdFullBtn{display:inline-flex!important}
 </div></div>
 
 <div class="modal" id="upgSummaryModal"><div class="card">
-  <div class="mh"><h3 id="upgSumTitle">✨ 版本升级总结</h3><span id="upgSumBadge" class="upg-badge ok">通过</span><button class="ib" id="upgSumClose" title="关闭（仍保持未读，可在看板重新查看）">✕</button></div>
+  <div class="mh"><h3 id="upgSumTitle">✨ 版本升级总结</h3><span id="upgSumBadge" class="upg-badge ok">通过</span><button class="ib" id="upgSumClose" title="关闭（本浏览器不再自动弹出此报告；未读状态保留）">✕</button></div>
   <div class="mb" id="upgSumBody"></div>
   <div class="upg-foot">
     <button class="tb" id="upgSumDashBtn">打开监控看板</button>
@@ -1284,6 +1284,7 @@ body.sd-banner-mode #sdFullBtn{display:inline-flex!important}
     <span class="sd-pill warn" id="sdConnPill">未连接 Windows</span>
     <span class="sd-pill soft" id="sdTargetPill">整个 Windows 桌面</span>
     <span class="sd-pill" id="sdModelPill">auto</span>
+    <span id="sdTaskState" class="sd-pill soft" role="status">核对中</span>
     <div class="sd-tabs">
       <button type="button" class="sd-tab on" data-sd-tab="stage">工作台</button>
       <button type="button" class="sd-tab" data-sd-tab="scope">窗口与共享</button>
@@ -1295,6 +1296,14 @@ body.sd-banner-mode #sdFullBtn{display:inline-flex!important}
     <button type="button" class="sd-btn" id="sdFullBtn" style="display:none" title="打开完整 StarDive 控制台">↗ 完整</button>
     <button type="button" class="sd-btn bad" id="sdStopBtn" title="停止当前任务（或连按两次 Esc）">■ 停止</button>
     <button type="button" class="sd-btn" id="sdCloseBtn" title="关闭">✕</button>
+  </div>
+  <div id="sdExitPrompt" hidden role="group" aria-label="退出 StarDive" style="padding:12px;background:var(--sd-soft);color:var(--sd-fg);overflow:auto;flex-shrink:0">
+    <div id="sdExitText" role="status" style="margin-bottom:8px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="sd-btn bad" id="sdExitStop">停止并关闭</button>
+      <button type="button" class="sd-btn" id="sdExitHide">仅隐藏，任务继续</button>
+      <button type="button" class="sd-btn" id="sdExitCancel">取消</button>
+    </div>
   </div>
   <div class="sd-body">
     <div class="sd-pane on" data-sd-pane="stage">
@@ -2648,7 +2657,7 @@ function subscribe(key){
       if(txt&&(BACKEND!=='new'||rawView)&&!(BACKEND==='new'&&savedPreview(historyView,p.runId,txt))){if(!liveEl)liveEl=bubble('assistant','');liveEl._raw=txt;liveEl.querySelector('.tx').innerHTML=md(txt);}
       else if(liveEl&&liveEl.querySelector('.typing'))liveEl.remove();
       if(p.state!=='final')bubble('assistant',p.state==='aborted'?'*（已停止）*':'⚠️ 出错：'+(p.errorMessage||''));
-      if(p.state==='error'&&typeof offerRetryBanner==='function')offerRetryBanner(p);
+      if((p.state==='error'||(p.state==='aborted'&&p.errorKind==='rate_limit'))&&typeof offerRetryBanner==='function')offerRetryBanner(p);
       if(p.state==='final'&&typeof clearFallbackBanner==='function'){clearFallbackBanner();cancelRetryTimer(true);}
       if(p.state==='final'&&liveT&&liveT.key===selKey)chipLive(liveEl,liveT);liveT=null;
       if(p.state==='final'&&liveEl)replyVideos(liveEl,liveEl._raw,p.message?.files);
@@ -4699,6 +4708,12 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     retryLabel = resetAt > Date.now() + 2000
       ? ((p && p.errorDetail && p.errorDetail.provider) ? p.errorDetail.provider + " " : "") + "配额限流，预计 " + fmtClock(resetAt) + " 重置"
       : (reason ? "错误：" + reason : (msg.slice(0, 80) || "请求中断"));
+    if (/rate.?limit|429|限流/i.test(reason+' '+msg)) {
+      const d=p.errorDetail||{};
+      const model=[d.provider,d.model].filter(x=>typeof x==='string').join('/') || '当前模型';
+      const when=resetAt>Date.now()+2000?'预计 '+fmtClock(resetAt)+' 恢复':'未提供恢复时间';
+      retryLabel=model+' 请求受限，'+(p.state==='aborted'?'已停止本轮重试。':'')+when+'。请稍后重试或切换模型。';
+    }
     paintRetryBanner();
   };
   const mainInp = $("#inp");
@@ -4880,6 +4895,7 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
   function sdRenderStatus(){
     const st=sd.status;if(!st)return;
     const s=st.settings||{};
+    sdPaintActivity(st);
     const dot=sdEl('stardiveDot'),cp=sdEl('sdConnPill'),tp=sdEl('sdTargetPill'),mp=sdEl('sdModelPill');
     const online=!!(st.cua&&st.cua.online),mock=!!s.useMock;
     if(dot){dot.className=mock?'mock':(online?'on':'');}
@@ -5093,6 +5109,7 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
   }
   function sdStopVoice(sendBeacon){
     const sid=sd.liveSid;
+    sd.voiceEpoch=(sd.voiceEpoch||0)+1;
     sd.voiceActive=false;sd.listening=false;sd.liveSid='';sd.livePcmQueue=[];sd.liveInputText='';sd.liveDispatched=false;
     if(sd.liveEs){try{sd.liveEs.close();}catch{}sd.liveEs=null;}
     if(sd.liveWorklet){try{sd.liveWorklet.port.postMessage({type:'flush'});}catch{}try{sd.liveWorklet.disconnect();}catch{}sd.liveWorklet=null;}
@@ -5102,8 +5119,18 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     if(sd.liveStream){try{sd.liveStream.getTracks().forEach(t=>t.stop());}catch{}sd.liveStream=null;}
     if(sd.liveCtx){try{sd.liveCtx.close();}catch{}sd.liveCtx=null;}
     if(sd.livePlayCtx){try{sd.livePlayCtx.close();}catch{}sd.livePlayCtx=null;sd.livePlayAt=0;}
-    if(sid){try{fetch('/api/stardive/live/stop',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sid}),keepalive:!!sendBeacon}).catch(()=>{});}catch{}}
     sdVoiceSyncBtn();
+    if(sid)sd.voiceClosures.add(sid);
+    return Promise.all([...sd.voiceClosures].map(id=>sdReleaseVoice(id,sendBeacon)));
+  }
+  sd.voiceClosures=new Set();
+  async function sdReleaseVoice(sid,keepalive){
+    sd.voiceClosures.add(sid);
+    try{
+      const r=await fetch('/api/stardive/live/stop',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sid}),keepalive:!!keepalive,signal:AbortSignal.timeout(5000)});
+      if(r.ok&&(await r.json()).ok)sd.voiceClosures.delete(sid);
+    }catch{} // retain this SID only, so Stop can retry without affecting other windows
+
   }
   async function sdHandleLiveInstruction(instr,toolCallId,toolName){
     const txt=String(instr||'').trim(),sid=sd.liveSid;
@@ -5122,33 +5149,36 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     }
   }
   async function sdStartLiveVoice(){
+    if(sd.stopPromise||sd.voiceStarting)return;
+    const epoch=sd.voiceEpoch=(sd.voiceEpoch||0)+1;
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('当前浏览器不支持麦克风采集（请确认使用 localhost/127.0.0.1 或 HTTPS）');return;}
-    sd.voiceActive=true;sd.listening=false;sd.liveInputText='';sd.liveDispatched=false;sdVoiceSyncBtn();
+    sd.voiceStarting=true;sd.voiceActive=true;sd.listening=false;sd.liveInputText='';sd.liveDispatched=false;sdVoiceSyncBtn();
     try{
       const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-      if(!sd.voiceActive){stream.getTracks().forEach(t=>t.stop());return;}
+      if(epoch!==sd.voiceEpoch||!sd.voiceActive){stream.getTracks().forEach(t=>t.stop());return;}
       sd.liveStream=stream;
       const startRes=await sdApi('/api/stardive/live/start',{speakReplies:sd.voiceSpeakReplies});
-      if(!sd.voiceActive){if(startRes&&startRes.sid)fetch('/api/stardive/live/stop',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sid:startRes.sid})}).catch(()=>{});return;}
+      if(epoch!==sd.voiceEpoch||!sd.voiceActive){if(startRes?.sid)await sdReleaseVoice(startRes.sid);return;}
       sd.liveSid=startRes.sid;sd.liveModel=startRes.model||'';sd.liveLocation=startRes.location||'';
       const es=new EventSource('/api/stardive/live/events?sid='+encodeURIComponent(sd.liveSid));
       sd.liveEs=es;
-      es.addEventListener('ready',()=>{sd.listening=true;sdVoiceSyncBtn();sdShowReceipt('🎙 Vertex Gemini Live 已连接（<code>'+esc(sd.liveModel)+'</code> · '+esc(sd.liveLocation)+' · '+esc(sd.liveAudioEngine||'AudioWorklet')+'）— 直接说中文、英文或中英混说即可。');});
-      es.addEventListener('input_transcript',ev=>{try{const d=JSON.parse(ev.data||'{}');if(!d.text)return;sd.liveInputText+=d.text;if(sdEl('sdInput'))sdEl('sdInput').value=sd.liveInputText.trim();}catch{}});
-      es.addEventListener('output_transcript',ev=>{try{const d=JSON.parse(ev.data||'{}');if(d.text&&sdEl('sdSnapMeta'))sdEl('sdSnapMeta').textContent='Live: '+d.text.slice(0,60);}catch{}});
-      es.addEventListener('audio_out',ev=>{try{const d=JSON.parse(ev.data||'{}');if(d.data)sdPlayPcm24k(d.data);}catch{}});
-      es.addEventListener('tool_call',ev=>{try{const d=JSON.parse(ev.data||'{}');if(d.name==='run_stardive_instruction'){sdHandleLiveInstruction((d.args&&d.args.instruction)||sd.liveInputText||'',d.id,d.name);}}catch{}});
-      es.addEventListener('turn_complete',()=>{const leftover=(sd.liveInputText||'').trim();if(leftover&&!sd.liveDispatched&&sd.voiceAutoSend)sdHandleLiveInstruction(leftover,'','');sd.liveDispatched=false;sd.liveInputText='';});
-      es.addEventListener('error',ev=>{let msg='';try{if(ev&&ev.data){msg=JSON.parse(ev.data).message||'';}}catch{}if(msg)toast('Vertex Live：'+msg);});
-      es.addEventListener('closed',ev=>{if(!sd.voiceActive)return;let reason='';try{reason=JSON.parse(ev.data||'{}').reason||'';}catch{}sdStopVoice(false);if(reason&&reason!=='user stop')toast('Vertex Live 已断开：'+reason);});
+      const onLive=(name,fn)=>es.addEventListener(name,ev=>{if(epoch===sd.voiceEpoch&&sd.liveEs===es)fn(ev);});
+      onLive('ready',()=>{sd.listening=true;sdVoiceSyncBtn();sdShowReceipt('🎙 Vertex Gemini Live 已连接（<code>'+esc(sd.liveModel)+'</code> · '+esc(sd.liveLocation)+' · '+esc(sd.liveAudioEngine||'AudioWorklet')+'）— 直接说中文、英文或中英混说即可。');});
+      onLive('input_transcript',ev=>{try{const d=JSON.parse(ev.data||'{}');if(!d.text)return;sd.liveInputText+=d.text;if(sdEl('sdInput'))sdEl('sdInput').value=sd.liveInputText.trim();}catch{}});
+      onLive('output_transcript',ev=>{try{const d=JSON.parse(ev.data||'{}');if(d.text&&sdEl('sdSnapMeta'))sdEl('sdSnapMeta').textContent='Live: '+d.text.slice(0,60);}catch{}});
+      onLive('audio_out',ev=>{try{const d=JSON.parse(ev.data||'{}');if(d.data)sdPlayPcm24k(d.data);}catch{}});
+      onLive('tool_call',ev=>{try{const d=JSON.parse(ev.data||'{}');if(d.name==='run_stardive_instruction'){sdHandleLiveInstruction((d.args&&d.args.instruction)||sd.liveInputText||'',d.id,d.name);}}catch{}});
+      onLive('turn_complete',()=>{const leftover=(sd.liveInputText||'').trim();if(leftover&&!sd.liveDispatched&&sd.voiceAutoSend)sdHandleLiveInstruction(leftover,'','');sd.liveDispatched=false;sd.liveInputText='';});
+      onLive('error',ev=>{let msg='';try{if(ev&&ev.data){msg=JSON.parse(ev.data).message||'';}}catch{}if(msg)toast('Vertex Live：'+msg);});
+      onLive('closed',ev=>{if(!sd.voiceActive)return;let reason='';try{reason=JSON.parse(ev.data||'{}').reason||'';}catch{}sdStopVoice(false);if(reason&&reason!=='user stop')toast('Vertex Live 已断开：'+reason);});
       const AC=window.AudioContext||window.webkitAudioContext;
-      const ctx=new AC({sampleRate:16000});if(ctx.state==='suspended')await ctx.resume();sd.liveCtx=ctx;
+      const ctx=new AC({sampleRate:16000});if(ctx.state==='suspended')await ctx.resume();if(epoch!==sd.voiceEpoch){ctx.close();return;}sd.liveCtx=ctx;
       const src=ctx.createMediaStreamSource(stream);sd.liveSrc=src;
       let usedWorklet=false;
       if(ctx.audioWorklet&&typeof AudioWorkletNode!=='undefined'){
         try{
           await ctx.audioWorklet.addModule('/stardive-pcm-worklet.js');
-          if(!sd.voiceActive){try{ctx.close();}catch{}return;}
+          if(epoch!==sd.voiceEpoch||!sd.voiceActive){try{ctx.close();}catch{}return;}
           const node=new AudioWorkletNode(ctx,'stardive-pcm-processor',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
           const mute=ctx.createGain();mute.gain.value=0;
           node.port.onmessage=ev=>{if(!sd.voiceActive||!sd.liveSid||!ev.data)return;sd.livePcmQueue.push(new Uint8Array(ev.data));if(sd.livePcmQueue.length>32)sd.livePcmQueue.splice(0,sd.livePcmQueue.length-32);sdFlushLivePcm();};
@@ -5162,46 +5192,94 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
         src.connect(proc);proc.connect(ctx.destination);sd.liveAudioEngine='ScriptProcessor(fallback)';
       }
       sd.listening=true;sdVoiceSyncBtn();
-    }catch(err){sdStopVoice(false);toast('启动 Vertex Gemini Live 失败：'+((err&&err.message)||err));}
+    }catch(err){if(epoch===sd.voiceEpoch){sdStopVoice(false);toast('启动 Vertex Gemini Live 失败：'+((err&&err.message)||err));}}finally{sd.voiceStarting=false;}
   }
   async function sdRunPlan(overrideText){
     const inp=sdEl('sdInput'),btn=sdEl('sdSendBtn');
     const txt=(typeof overrideText==='string'?overrideText:(inp&&inp.value||'')).trim();
     if(!txt)return null;
+    if(sd.stopPromise)return null;
     if(sd.planning){toast('上一条指令还在规划中，请稍候');return null;}
-    sd.planning=true;sdVoiceSyncBtn();btn.disabled=true;btn.textContent='规划中…';
+    sd.planning=true;sdPaintActivity({stopState:'running'});sdVoiceSyncBtn();btn.disabled=true;btn.textContent='规划中…';
     sdShowReceipt('⏳ 正在采集画面并规划：'+esc(txt));
     let lastEntry=null;
     try{
       const r=await sdApi('/api/stardive/plan',{instruction:txt});lastEntry=r.entry||null;
       if(r.snapshot)sdRenderSnap(r.snapshot);
       sd.anns=(r.entry&&r.entry.annotations)||[];sd.lastExplanation=(r.entry&&r.entry.explanation)||'';sdRenderOverlay();
-      if(r.stopped)sdShowReceipt('■ 已手动停止。');
+      if(r.stopped)sdShowReceipt('本地任务已中断，正在核对后台状态。');
       else if(r.entry&&r.entry.status==='done'){const rc=(r.entry.receipts)||[];sdShowReceipt('<b>✅ 已直接执行（'+rc.length+' 步）：</b>'+esc(sd.lastExplanation)+(rc.length?'<div style="margin-top:6px">'+rc.map((s,i)=>'<div>#'+(i+1)+' <code>'+esc(s.op)+'</code> '+esc(s.label||'')+' — '+(s.ok===false?'⚠️ '+esc(s.error||'失败'):'OK')+'</div>').join('')+'</div>':''));}
       else if(r.awaitingApproval)sdShowReceipt('⚠️ 已生成计划，请在上方确认单选择「允许执行 / 拒绝 / 停止」。');
       else{const steps=(r.entry&&r.entry.steps)||[];sdShowReceipt('<b>'+esc(r.entry.mode==='guide'?'指导标注完成':'预演计划完成')+'：</b>'+esc(sd.lastExplanation)+(steps.length?'<div style="margin-top:6px">'+steps.map((s,i)=>'<div>#'+(i+1)+' <code>'+esc(s.op)+'</code> '+esc(s.label||'')+' — '+esc(s.reason||'')+'</div>').join('')+'</div>':''));}
       await sdLoadStatus();
     }catch(e){sdShowReceipt('⚠️ '+esc(e.message));toast(e.message);}
-    finally{sd.planning=false;btn.disabled=false;btn.textContent='↑ 执行';sdVoiceSyncBtn();}
+    finally{sd.planning=false;btn.disabled=false;btn.textContent='↑ 执行';sdVoiceSyncBtn();sdRefreshActivity();}
     return lastEntry;
   }
-  async function sdStop(){
-    sdStopVoice(false);
-    try{const r=await sdApi('/api/stardive/stop',{});sdShowReceipt(r.stopped?'■ 已发送停止指令，当前任务/待确认操作已取消。':'当前没有运行中的任务。');await sdLoadStatus();}
-    catch(e){toast('停止失败：'+e.message);}
+  let activitySeq=0;
+  function sdPaintActivity(st){
+    const pill=sdEl('sdTaskState');if(!pill)return;
+    const phase=sd.stopPromise?'stopping':st.stopState||(st.running?'running':st.pendingApproval?'pending':'unknown');
+    const wait=Math.ceil(((st.cooldownUntil||0)-Date.now())/1000);
+    const labels={idle:sd.voiceActive?'语音中':sd.voiceClosures.size?'语音未确认':wait>0?'冷却 '+wait+'s':'空闲',pending:'待确认',running:st.retryCount?'限流重试 '+st.retryCount+'/3':'运行中',stopping:'停止中',unverified:'停止未确认',unknown:'状态未知'};
+    pill.textContent=labels[phase]||'状态未知';
+    pill.className='sd-pill '+(phase==='idle'&&!sd.voiceClosures.size?'ok':phase==='unverified'?'bad':'warn');
   }
+  async function sdRefreshActivity(){
+    const ticket=++activitySeq;
+    try{
+      const st=await sdApi('/api/stardive/activity');
+      if(ticket===activitySeq)sdPaintActivity(st);
+      return st;
+    }catch{if(ticket===activitySeq)sdPaintActivity({});return {};}
+  }
+  function sdHide(){
+    sdEl('sdExitPrompt').hidden=true;
+    sdEl('sdModal').style.display='none';
+    clearInterval(sd.activityTimer);
+  }
+  function sdPrompt(text){sdEl('sdExitText').textContent=text;sdEl('sdExitPrompt').hidden=false;}
+  async function sdRequestClose(){
+    if(sd.stopPromise){sd.closeAfter=true;return;}
+    const st=await sdRefreshActivity();
+    if(sd.stopPromise){sd.closeAfter=true;return;}
+    if(st.stopState==='idle'&&!sd.planning&&!sd.approving&&!sd.voiceActive&&!sd.voiceStarting&&!sd.voiceClosures.size){sdHide();return;}
+    sdPrompt(st.stopState?'关闭前停止任务和语音？仅隐藏会关闭本页语音，后台任务可能继续。':'无法确认后台状态。请选择停止并核对，或仅隐藏。');
+  }
+  function sdStop(close=false){
+    if(close===true)sd.closeAfter=true;
+    if(sd.stopPromise)return sd.stopPromise;
+    sdEl('sdExitPrompt').hidden=true;
+    sdShowReceipt('正在停止并核对任务与语音…');
+    sd.stopPromise=Promise.resolve().then(async()=>{
+      const [,r]=await Promise.all([sdStopVoice(false),sdApi('/api/stardive/stop',{})]);
+      const st=await sdRefreshActivity();
+      if(!r.verified||st.stopState!=='idle'||sd.planning||sd.approving||sd.voiceStarting||sd.voiceClosures.size){
+        throw Error('尚未确认全部停止。请稍后再次点「停止」核对。');
+      }
+      sdShowReceipt('■ 当前任务已结束，无待确认操作，本页语音已关闭。');
+      if(sd.closeAfter)sdHide();
+    }).catch(e=>{sdPrompt('停止未确认：'+e.message);sdShowReceipt('⚠️ '+esc(e.message));})
+      .finally(()=>{sd.stopPromise=null;sd.closeAfter=false;sdRefreshActivity();});
+    sdPaintActivity({});
+    return sd.stopPromise;
+  }
+  sdEl('sdExitStop').onclick=()=>sdStop(true);
+  sdEl('sdExitCancel').onclick=()=>{sdEl('sdExitPrompt').hidden=true;};
+  sdEl('sdExitHide').onclick=async()=>{await sdStopVoice(false);sdHide();};
   function sdToggleMic(){
     if(sd.voiceActive){sdStopVoice(false);if(sdEl('sdInput'))sdEl('sdInput').focus();return;}
     sdStartLiveVoice();
   }
   async function sdOpen(){
     sdEl('sdModal').style.display='flex';
+    clearInterval(sd.activityTimer);sd.activityTimer=setInterval(()=>{if(!document.hidden&&!sd.stopPromise)sdRefreshActivity();},4000);
     await sdLoadStatus();
     if(sd.status&&sd.status.settings&&sd.status.settings.useMock)sdObserve();
   }
   if(sdEl('stardiveSide'))sdEl('stardiveSide').onclick=sdOpen;
-  if(sdEl('sdCloseBtn'))sdEl('sdCloseBtn').onclick=()=>{sdStopVoice(false);sdEl('sdModal').style.display='none';};
-  if(sdEl('sdModal'))sdEl('sdModal').onclick=e=>{if(e.target.id==='sdModal'){sdStopVoice(false);sdEl('sdModal').style.display='none';}};
+  sdEl('sdCloseBtn').onclick=sdRequestClose;
+  sdEl('sdModal').onclick=e=>{if(e.target.id==='sdModal')sdRequestClose();};
   window.addEventListener('beforeunload',()=>{if(sd.voiceActive||sd.liveSid)sdStopVoice(true);});
   document.querySelectorAll('[data-sd-tab]').forEach(b=>b.onclick=()=>sdSetTab(b.dataset.sdTab));
   if(sdEl('sdObsBtn'))sdEl('sdObsBtn').onclick=sdObserve;
@@ -5273,11 +5351,13 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     const act=b.dataset.sdAct;
     if(act==='stop'){await sdStop();return;}
     try{
+      if(sd.stopPromise||sd.approving)return;
+      sd.approving=true;
       const r=await sdApi('/api/stardive/approve',{id:b.dataset.sdId,decision:act});
       if(r.snapshot)sdRenderSnap(r.snapshot);
       sdShowReceipt(r.decision==='allow'?(r.stopped?'■ 已停止执行。':'✅ 已执行完成（'+(r.entry&&r.entry.receipts?r.entry.receipts.length:0)+' 步）。'):'已拒绝执行，未发送键鼠操作。');
       await sdLoadStatus();
-    }catch(err){toast(err.message);}
+    }catch(err){toast(err.message);}finally{sd.approving=false;}
   });
   if(sdEl('sdSaveCuaBtn'))sdEl('sdSaveCuaBtn').onclick=async()=>{try{sd.status=await sdApi('/api/stardive/settings',{cuaUrl:sdEl('sdCuaUrl').value,useMock:false});sdRenderStatus();sdLoadWindows(true);}catch(e){toast(e.message);}};
   if(sdEl('sdRefreshWinBtn'))sdEl('sdRefreshWinBtn').onclick=()=>sdLoadWindows(true);
@@ -5301,7 +5381,7 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     if(e.key!=='Escape')return;
     const m=sdEl('sdModal');if(!m||m.style.display!=='flex')return;
     const now=Date.now();
-    if(now-sd.escAt<1000){sd.escAt=0;sdStop();toast('连按两次 Esc：已停止 StarDive 任务');return;}
+    if(now-sd.escAt<1000){sd.escAt=0;sdStop();return;}
     sd.escAt=now;
   });
   setTimeout(sdLoadStatus,1200);
@@ -5313,14 +5393,82 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtTime = iso => { if (!iso) return '—'; try { return new Date(iso).toLocaleString('zh-CN', { hour12: false }); } catch { return String(iso); } };
   const fmtDur = ms => { if (!Number.isFinite(ms)) return '—'; const s = Math.max(1, Math.round(ms / 1000)); return s >= 60 ? Math.floor(s / 60) + '分' + (s % 60) + '秒' : s + '秒'; };
-  const compLabel = c => c === 'openclaw' ? '🦞 OpenClaw' : '🧠 DeepSeekHarness';
+  const compLabel = c => c === 'openclaw' ? '🦞 OpenClaw' : c === 'node' ? 'Node.js' : '🧠 DeepSeekHarness';
   const statusInfo = s => s === 'passed' ? { cls: 'ok', tx: '全部通过' } : s === 'rolled_back' ? { cls: 'avail', tx: '已自动回滚' } : { cls: 'bad', tx: '升级失败' };
 
   let state = null;
   let pollTimer = null;
   let activeSumItem = null;
   let activeAvailKey = null;
-  let autoPopupPausedIds = new Set();
+  const autoPopupPausedIds = new Set();
+  let automaticSummary = false;
+  // Summary policy: history is newest first, including already-read results.
+  // Match upgrade-monitor.js version ordering; prerelease numbers are numeric.
+  function parseVersion(raw) {
+    const s = String(raw || '').trim().replace(/^v/i, '');
+    if (!s) return null;
+    const m = s.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
+    if (!m) return null;
+    const pre = m[4] ? m[4].split('.').map(tok => /^\d+$/.test(tok) ? Number(tok) : tok) : [];
+    return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]), pre, raw: s };
+  }
+
+  function compareVersions(a, b) {
+    const pa = parseVersion(a);
+    const pb = parseVersion(b);
+    if (!pa && !pb) return 0;
+    if (!pa) return -1;
+    if (!pb) return 1;
+    for (const k of ['major', 'minor', 'patch']) {
+      if (pa[k] !== pb[k]) return pa[k] > pb[k] ? 1 : -1;
+    }
+    const ap = pa.pre, bp = pb.pre;
+    if (!ap.length && !bp.length) return 0;
+    if (!ap.length) return 1;  // release > prerelease
+    if (!bp.length) return -1;
+    const n = Math.max(ap.length, bp.length);
+    for (let i = 0; i < n; i++) {
+      if (i >= ap.length) return -1;
+      if (i >= bp.length) return 1;
+      const x = ap[i], y = bp[i];
+      if (x === y) continue;
+      const xn = typeof x === 'number', yn = typeof y === 'number';
+      if (xn && yn) return x > y ? 1 : -1;
+      if (xn !== yn) return xn ? -1 : 1; // numeric < string
+      return String(x) > String(y) ? 1 : -1;
+    }
+    return 0;
+  }
+  function isHistorical(st, item) {
+    const newest = st.history?.find(x => x && x.component === item.component);
+    if (!newest || newest.id !== item.id) return true;
+    const current = st.components?.[item.component]?.current;
+    if (!parseVersion(current) || !parseVersion(item.to)) return false;
+    const cmp = compareVersions(current, item.to);
+    // Never hide a freshly failed attempt just because rollback left an older version installed.
+    return cmp > 0 || (item.status === 'passed' && cmp !== 0);
+  }
+  const dismissedKey = item => 'cs.upg.dismissed.' + item.component;
+  function dismissed(item) {
+    if (autoPopupPausedIds.has(item.id)) return true;
+    try { return localStorage.getItem(dismissedKey(item)) === item.id; } catch { return false; }
+  }
+  function nextSummary(st) {
+    const unread = new Set((st.unread || []).map(x => x?.id));
+    return (st.history || []).find(item => item?.id && item.unread && unread.has(item.id)
+      && !isHistorical(st, item) && !dismissed(item));
+  }
+  // End summary policy
+  function closeSummary(remember = true) {
+    const item = activeSumItem;
+    if (remember && item?.unread && !isHistorical(state, item)) {
+      autoPopupPausedIds.add(item.id);
+      try { localStorage.setItem(dismissedKey(item), item.id); } catch {}
+    }
+    activeSumItem = null;
+    automaticSummary = false;
+    uEl('upgSummaryModal').style.display = 'none';
+  }
   const SNOOZE_PREFIX = 'cs.upg.snooze.';
   const SNOOZE_MS = 6 * 3600e3;
   const isAvailSnoozed = (comp, ver) => {
@@ -5421,8 +5569,10 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     if (!hist.length) { el.innerHTML = '<div class="upg-meta">暂无升级记录。首次升级通过 E2E 回归后，总结卡片会自动在此保留并居中弹出。</div>'; return; }
     el.innerHTML = hist.map(item => {
       const si = statusInfo(item.status);
+      const archived = isHistorical(st, item);
       return '<div class="upg-hist-row" data-upg-hist="' + esc(item.id) + '">'
         + '<div class="grow"><b>' + compLabel(item.component) + ' ' + esc(item.from || '?') + ' → ' + esc(item.to || '?') + '</b>'
+        + (archived ? ' <span class="upg-badge">历史</span>' : '')
         + (item.unread ? ' <span class="upg-badge info">未读</span>' : '')
         + '<div class="sub">' + fmtTime(item.at) + ' · 耗时 ' + fmtDur(item.durationMs) + (item.policy === 'safe_auto' ? ' · 安全自动特性' : ' · 仅升级') + '</div></div>'
         + '<span class="upg-badge ' + si.cls + '">' + si.tx + '</span>'
@@ -5454,11 +5604,14 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     renderHistory(state);
   }
 
-  function openSummary(item) {
+  function openSummary(item, automatic = false) {
     if (!item) return;
     activeSumItem = item;
+    automaticSummary = automatic;
+    const historical = isHistorical(state, item);
+    const current = state.components?.[item.component]?.current;
     const si = statusInfo(item.status);
-    uEl('upgSumTitle').textContent = compLabel(item.component) + ' 升级总结（' + (item.from || '?') + ' → ' + (item.to || '?') + '）';
+    uEl('upgSumTitle').textContent = (historical ? '历史记录 · ' : '') + compLabel(item.component) + ' 升级总结（' + (item.from || '?') + ' → ' + (item.to || '?') + '）';
     const badge = uEl('upgSumBadge');
     badge.className = 'upg-badge ' + si.cls;
     badge.textContent = si.tx;
@@ -5468,7 +5621,8 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
       ? '<div class="upg-tests">' + item.tests.map(t => '<div class="upg-test-row"><span class="st ' + (t.ok ? 'ok' : 'bad') + '">' + (t.ok ? '✓' : '✗') + '</span><div><b>' + esc(t.name) + '</b><div class="upg-meta">' + esc(t.detail || '') + '</div></div></div>').join('') + '</div>'
       : '<div class="upg-meta">无测试明细</div>';
     uEl('upgSumBody').innerHTML =
-      '<div class="upg-meta" style="margin-bottom:10px">时间：' + fmtTime(item.at) + ' · 耗时：' + fmtDur(item.durationMs) + ' · 通道：' + esc(item.channel || 'latest') + rel + (item.backup ? '<br>备份路径：<code>' + esc(item.backup) + '</code>' : '') + '</div>'
+      (historical ? '<div class="upg-sec"><b>这是当时的升级结果，不代表当前状态。</b>' + (current ? ' 当前安装版本：' + esc(current) : '') + '</div>' : '')
+      + '<div class="upg-meta" style="margin-bottom:10px">时间：' + fmtTime(item.at) + ' · 耗时：' + fmtDur(item.durationMs) + ' · 通道：' + esc(item.channel || 'latest') + rel + (item.backup ? '<br>备份路径：<code>' + esc(item.backup) + '</code>' : '') + '</div>'
       + (item.error ? '<div class="upg-sec" style="border-color:rgba(239,68,68,.4)"><h4 style="color:#dc2626">⚠️ 异常信息</h4><div class="upg-meta" style="color:var(--fg)">' + esc(item.error) + (item.rolledBack ? '（已自动回滚至 ' + esc(item.from || '') + '）' : '') + '</div></div>' : '')
       + (item.analysis ? '<div class="upg-sec"><h4>🧠 用户级深度交叉分析（对照 Claw Studio 现有功能）</h4>' + renderAnalysisSections(item.analysis, { openDefault: true }) + '</div>' : '<div class="upg-sec"><h4>📝 更新要点</h4>' + mkList((item.highlights || []).map(cleanTxt), '无额外说明') + '</div>')
       + '<div class="upg-sec"><h4>⚡ 已自动应用的安全特性</h4>' + mkList((item.autoApplied || []).map(cleanTxt), '本次未自动启用额外特性') + '</div>'
@@ -5499,21 +5653,16 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
 
   function maybeAutoPopup() {
     if (!state) return;
-    const sumOpen = uEl('upgSummaryModal').style.display === 'flex';
-    const availOpen = uEl('upgAvailModal').style.display === 'flex';
-    // Priority 1: completed upgrade summary card
-    if (state.unread && state.unread.length) {
-      if (sumOpen) return;
-      const next = state.unread.find(x => x && !autoPopupPausedIds.has(x.id));
-      if (next) {
-        if (availOpen) uEl('upgAvailModal').style.display = 'none';
-        openSummary(next);
-        return;
-      }
+    if (automaticSummary && activeSumItem) {
+      const item = state.history?.find(x => x.id === activeSumItem.id);
+      if (!item?.unread || isHistorical(state, item) || dismissed(item)) closeSummary(false);
     }
-    // Priority 2: new version available confirmation card (skip if running or snoozed)
+    // Never replace a manually opened report or cover the dashboard while it is being read.
     const running = state.runState && state.runState.state === 'running' && !state.runState.stale;
-    if (sumOpen || availOpen || running) return;
+    if (running || ['upgSummaryModal','upgDashModal','upgAvailModal'].some(id => uEl(id).style.display === 'flex')) return;
+    const next = nextSummary(state);
+    if (next) { openSummary(next, true); return; }
+    // A release announcement has its own independent six-hour snooze.
     const comps = state.components || {};
     for (const key of ['openclaw', 'dsh']) {
       const c = comps[key];
@@ -5525,9 +5674,13 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     }
   }
 
+  let refreshSequence = 0;
   async function refresh() {
+    const seq = ++refreshSequence;
     try {
-      state = await uApi('/api/upgrades/status');
+      const fresh = await uApi('/api/upgrades/status');
+      if (seq !== refreshSequence) return;
+      state = fresh;
       updateBadge(state);
       renderDash();
       maybeAutoPopup();
@@ -5535,6 +5688,7 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
       const running = state.runState && state.runState.state === 'running' && !state.runState.stale;
       pollTimer = setTimeout(refresh, running ? 4000 : 5 * 60e3);
     } catch {
+      if (seq !== refreshSequence) return;
       clearTimeout(pollTimer);
       pollTimer = setTimeout(refresh, 5 * 60e3);
     }
@@ -5613,19 +5767,12 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
   if (uEl('upgPolicy')) uEl('upgPolicy').onchange = e => saveCfg({ featurePolicy: e.target.value });
   if (uEl('upgAutoChk')) uEl('upgAutoChk').onchange = e => saveCfg({ autoUpgrade: e.target.checked });
 
-  if (uEl('upgSumClose')) uEl('upgSumClose').onclick = () => {
-    if (activeSumItem) autoPopupPausedIds.add(activeSumItem.id);
-    uEl('upgSummaryModal').style.display = 'none';
-  };
+  if (uEl('upgSumClose')) uEl('upgSumClose').onclick = () => closeSummary();
   if (uEl('upgSummaryModal')) uEl('upgSummaryModal').onclick = e => {
-    if (e.target.id === 'upgSummaryModal') {
-      if (activeSumItem) autoPopupPausedIds.add(activeSumItem.id);
-      uEl('upgSummaryModal').style.display = 'none';
-    }
+    if (e.target.id === 'upgSummaryModal') closeSummary();
   };
   if (uEl('upgSumDashBtn')) uEl('upgSumDashBtn').onclick = () => {
-    if (activeSumItem) autoPopupPausedIds.add(activeSumItem.id);
-    uEl('upgSummaryModal').style.display = 'none';
+    closeSummary();
     uEl('upgDashModal').style.display = 'flex';
     refresh();
   };
@@ -5633,9 +5780,9 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     if (!activeSumItem) return;
     uEl('upgSumAckBtn').disabled = true;
     try {
-      await uApi('/api/upgrades/ack', { id: activeSumItem.id });
-      uEl('upgSummaryModal').style.display = 'none';
-      activeSumItem = null;
+      const id = activeSumItem.id;
+      await uApi('/api/upgrades/ack', { id });
+      if (activeSumItem?.id === id) closeSummary(false);
       await refresh();
     } catch (e) {
       uEl('upgSumAckBtn').disabled = false;

@@ -1417,6 +1417,7 @@ http.createServer(async (req, res) => {
   }
   if (u.pathname.startsWith('/api/stardive/')) {
     const sr = {
+      'GET /api/stardive/activity': async () => send(res, 200, starDive.activity()),
       'GET /api/stardive/status': async () => send(res, 200, await starDive.status()),
       'GET /api/stardive/windows': async () => send(res, 200, await starDive.listWindows()),
       'GET /api/stardive/history': async () => send(res, 200, starDive.getHistory({ q: u.searchParams.get('q') || '', mode: u.searchParams.get('mode') || '' })),

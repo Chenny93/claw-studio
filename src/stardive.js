@@ -298,6 +298,9 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
   let fixtureState = createFixtureState();
   let lastSnapshot = null; // In-memory only (privacy-first)
   let pendingTask = null;  // { id, ... } awaiting user approval
+  const { MAX_RETRIES, retryNumber } = require('./traffic-guard');
+  let unresolved = null;
+  let cooldownUntil = 0;
   let activeAbort = null;  // { id, controller, sessionKey, runId, stopped: boolean }
 
   function defaultData() {
@@ -417,7 +420,9 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
         isMock: !!lastSnapshot.isMock,
         capturedAt: lastSnapshot.capturedAt,
       } : null,
-      running: !!activeAbort && !activeAbort.stopped,
+      running: !!activeAbort,
+      stopState: stopState(), cooldownUntil,
+      retryCount: activeAbort?.retryCount || 0,
       pendingApproval: pendingTask ? {
         id: pendingTask.id,
         instruction: pendingTask.instruction,
@@ -642,6 +647,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
       const m = snap.imageDataUrl.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/i);
       if (m && m[2].length < 6.8e6) parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
     }
+    if (abortCtx.stopped) throw Error('已手动停止');
     const reqCtrl = new AbortController();
     const onParentAbort = () => reqCtrl.abort();
     abortCtx.controller.signal.addEventListener('abort', onParentAbort, { once: true });
@@ -669,6 +675,10 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
       clearTimeout(reqTm);
       abortCtx.controller.signal.removeEventListener('abort', onParentAbort);
     }
+    if (r.status === 429) {
+      cooldownUntil = Date.now() + 30000;
+      throw Object.assign(Error('Vertex 限流，规划暂停 30 秒，未向网关重复提交。'), { rateLimited: true });
+    }
     const j = await r.json();
     if (!r.ok) throw Error('Vertex fast planner HTTP ' + r.status + ': ' + ((j && j.error && j.error.message) || 'error'));
     const reply = (j.candidates && j.candidates[0] && j.candidates[0].content && Array.isArray(j.candidates[0].content.parts))
@@ -683,6 +693,38 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
     return { explanation: String(parsed.explanation || ''), annotations, steps, planner: 'vertex-fast/' + modelId };
   }
 
+  function stopState() {
+    if (unresolved) return unresolved.cancelling ? 'stopping' : 'unverified';
+    if (activeAbort) return activeAbort.stopped ? 'stopping' : 'running';
+    return pendingTask ? 'pending' : 'idle';
+  }
+  function bounded(promise, ms) {
+    let timer;
+    return Promise.race([promise, new Promise(resolve => { timer = setTimeout(resolve, ms); })])
+      .finally(() => clearTimeout(timer));
+  }
+  // An accepted abort is not a terminal result. Keep the handle for a safe retry.
+  function cancelPlanner(ctx) {
+    if (!ctx?.sent || ctx.terminal) return Promise.resolve(true);
+    if (ctx.cancelling) return ctx.cancelling;
+    unresolved = ctx;
+    ctx.cancelling = (async () => {
+      if (ctx.submitting || !ctx.runId || !ctx.sessionId) return false;
+      const { runId, sessionKey, sessionId } = ctx;
+      try {
+        await bounded(Promise.resolve(newBackend.abort(sessionKey, runId, sessionId)), 2500);
+      } catch { /* race with natural completion: still check the exact run */ }
+      try {
+        const end = await newBackend.call('agent.wait', { runId, timeoutMs: 2000 }, 3200);
+        if (end?.runId === runId && ['ok','error','aborted'].includes(end.status)) {
+          ctx.terminal = true;
+          if (unresolved === ctx) unresolved = null;
+        }
+      } catch { /* no terminal proof */ }
+      return !!ctx.terminal;
+    })().finally(() => { ctx.cancelling = null; });
+    return ctx.cancelling;
+  }
   async function planWithGateway({ instruction, mode, snap, model, abortCtx }) {
     if (!newBackend || typeof newBackend.call !== 'function') {
       throw Error('OpenClaw 网关不可用，无法调用在线模型规划');
@@ -711,6 +753,8 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
         await newBackend.call('sessions.patch', { key, model: resolvedModel, expectedSessionId: s.sessionId }, 15000);
       } catch {}
     }
+    if (abortCtx.stopped) throw Error('已手动停止');
+    if (!s?.sessionId) throw Error('无法确认规划会话，未发送任务。');
     const prompt = buildPlannerPrompt({ instruction, mode, snap });
 
     const runId = 'sd-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex');
@@ -718,7 +762,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
     abortCtx.sessionId = s && s.sessionId || '';
     abortCtx.runId = runId;
 
-    const params = { sessionKey: key, message: prompt, idempotencyKey: runId };
+    const params = { sessionKey: key, expectedSessionId: s.sessionId, message: prompt, idempotencyKey: runId };
     if (snap.imageDataUrl && snap.imageDataUrl.startsWith('data:image/') && !snap.imageDataUrl.startsWith('data:image/svg+xml')) {
       const m = snap.imageDataUrl.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/i);
       if (m && m[2].length < 6.8e6) {
@@ -733,6 +777,8 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
         if (done) return;
         done = true;
         clearTimeout(tm);
+        abortCtx.controller.signal.removeEventListener('abort', onAbort);
+        if (fn === reject && abortCtx.sent && !abortCtx.terminal) void cancelPlanner(abortCtx);
         try { off && off(); } catch {}
         fn(v);
       };
@@ -740,9 +786,19 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
       abortCtx.controller.signal.addEventListener('abort', onAbort, { once: true });
       const tm = setTimeout(() => finish(reject, Error('规划超时（90s）')), 90000);
       Promise.resolve(newBackend.subscribe(key, o => {
-        if (!o || o.event !== 'chat') return;
-        const p = o.payload || {};
-        if (p.runId && p.runId !== runId) return;
+        const p = o?.payload;
+        if (done || !abortCtx.sent || !p || p.runId !== abortCtx.runId || (p.sessionKey && p.sessionKey !== key)) return;
+        const retry = retryNumber(o);
+        if (retry) {
+          abortCtx.retryCount = retry;
+          if (retry > MAX_RETRIES) {
+            cooldownUntil = Date.now() + 30000;
+            finish(reject, Error('规划模型持续限流，已请求停止重试。请稍后再试。'));
+          }
+          return;
+        }
+        if (o.event !== 'chat') return;
+        if (['error','aborted','final'].includes(p.state)) abortCtx.terminal = true;
         if (p.state === 'error' || p.state === 'aborted') {
           return finish(reject, Error(p.errorMessage || '规划已中止'));
         }
@@ -772,8 +828,17 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
       }, false, false)).then(unsub => {
         off = unsub;
         if (done) { try { off && off(); } catch {} return; }
-        return newBackend.call('chat.send', params, 30000).then(r => {
-          if (r && r.runId) abortCtx.runId = r.runId;
+        abortCtx.sent = abortCtx.submitting = true;
+        return Promise.resolve().then(() => {
+          if (done || abortCtx.stopped) { abortCtx.terminal = true; return; }
+          return newBackend.call('chat.send', params, 30000);
+        }).then(r => {
+          if (r?.runId) abortCtx.runId = r.runId;
+        }).finally(async () => {
+          abortCtx.submitting = false;
+          if (abortCtx.cancelling) await abortCtx.cancelling;
+          if (abortCtx.terminal && unresolved === abortCtx) unresolved = null;
+          if (done && !abortCtx.terminal) void cancelPlanner(abortCtx);
         });
       }).catch(e => finish(reject, e));
     });
@@ -897,7 +962,8 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
   async function plan({ instruction, mode: reqMode, useLocalFixturePlanner = false } = {}) {
     const clean = String(instruction || '').trim();
     if (!clean) throw Error('请输入或说出指令');
-    if (activeAbort && !activeAbort.stopped) throw Error('当前已有任务正在运行，请先停止');
+    if (activeAbort || unresolved) throw Error('上一任务运行中或停止未确认，请先停止');
+    if (Date.now() < cooldownUntil) throw Error('规划限流冷却中，请在 '+Math.ceil((cooldownUntil-Date.now())/1000)+' 秒后重试');
     const d = load();
     const mode = reqMode && MODES.has(reqMode) ? reqMode : d.settings.mode;
     if (mode === 'foreground' && !d.settings.foregroundConsent) {
@@ -912,6 +978,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
     const id = 'sd-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex');
     const startedAt = Date.now();
     const abortCtx = { id, controller: new AbortController(), sessionKey: '', sessionId: '', runId: '', stopped: false };
+    abortCtx.released = new Promise(resolve => { abortCtx.release = resolve; });
     activeAbort = abortCtx;
 
     let planOut = null;
@@ -928,7 +995,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
             try {
               planOut = await planWithVertexFast({ instruction: clean, mode, snap, model: d.settings.model, abortCtx });
             } catch (fastErr) {
-              if (abortCtx.stopped) throw fastErr;
+              if (abortCtx.stopped || fastErr.rateLimited) throw fastErr;
               planOut = await planWithGateway({ instruction: clean, mode, snap, model: d.settings.model, abortCtx });
             }
           } else {
@@ -1026,10 +1093,12 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
       throw e;
     } finally {
       if (activeAbort === abortCtx) activeAbort = null;
+      abortCtx.release();
     }
   }
 
   async function approve({ id, decision } = {}) {
+    if (activeAbort || unresolved) throw Error('上一任务未结束或停止未确认');
     if (!pendingTask || (id && pendingTask.id !== id)) {
       throw Error('当前没有待确认的任务');
     }
@@ -1048,6 +1117,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
       throw Error('前台控制授权已关闭，已取消执行');
     }
     const abortCtx = { id: task.id, controller: new AbortController(), sessionKey: '', sessionId: '', runId: '', stopped: false };
+    abortCtx.released = new Promise(resolve => { abortCtx.release = resolve; });
     activeAbort = abortCtx;
     try {
       const { receipts, snapshot } = await executeSteps({
@@ -1081,6 +1151,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
       return { ok: true, stopped, decision: 'allow', entry };
     } finally {
       if (activeAbort === abortCtx) activeAbort = null;
+      abortCtx.release();
     }
   }
 
@@ -1097,16 +1168,17 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
         annotations: t.annotations, steps: t.rawSteps, approvedActions: [], receipts: [], error: '',
       });
     }
-    if (activeAbort && !activeAbort.stopped) {
+    const ctx = activeAbort || unresolved;
+    if (ctx) {
       hadActive = true;
-      const ctx = activeAbort;
+      const inFlight = ctx.cancelling;
       ctx.stopped = true;
-      try { ctx.controller.abort(); } catch {}
-      if (ctx.sessionKey && ctx.runId && ctx.sessionId && newBackend && typeof newBackend.abort === 'function') {
-        try { await newBackend.abort(ctx.sessionKey, ctx.runId, ctx.sessionId); } catch {}
-      }
+      ctx.controller.abort();
+      await (inFlight || cancelPlanner(ctx));
+      if (activeAbort === ctx) await bounded(ctx.released, 2000);
     }
-    return { ok: true, stopped: hadActive };
+    const state = stopState();
+    return { ok: true, stopped: hadActive && state === 'idle', verified: state === 'idle', stopState: state };
   }
 
   function getHistory({ q = '', mode = '' } = {}) {
@@ -1145,6 +1217,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
 
   return {
     status,
+    activity: () => ({ stopState: stopState(), cooldownUntil, retryCount: activeAbort?.retryCount || 0 }),
     listWindows,
     updateSettings,
     observe,
