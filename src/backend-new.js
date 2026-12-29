@@ -7,10 +7,11 @@ const platform = require('./platform'), { splitAttached, resolveImagePath, fileS
 // same bounded budget as GenTeam on initial reads and every cursor page.
 const HISTORY_MAX_CHARS = 200000;
 
-module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(), port = Number(process.env.CS_OPENCLAW_PORT)||28816 } = {}) {
+module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(), port = Number(process.env.CS_OPENCLAW_PORT)||28816, trafficOptions={} } = {}) {
   const CONNECTOR = path.join(runtimeDir, 'connector', 'gw-new.mjs');
   let gwP = null;
-  const guard = require('./traffic-guard').trafficGuard(abort);
+  const {trafficGuard,route,scopeOf}=require('./traffic-guard');
+  const guard=trafficGuard(abort,trafficOptions);
   const limited = new WeakSet();
   const outputWatchers = new Set();
   function onOutput(fn) {
@@ -290,7 +291,7 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
     }
     return s;
   }
-  async function send({ key, message, attachments, submissionId, sessionId, followup, goalAt }) {
+  async function send({ key, message, attachments, submissionId, sessionId, followup, goalAt, trafficSession }) {
     const p={sessionKey:key,message,idempotencyKey:submissionId,expectedSessionId:sessionId};
     if(goalAt!==undefined){
       const objective=message.replace(/^\/goal\s+start\s+/i,'').trim();
@@ -303,14 +304,24 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
       p.queueMode='followup';
     }
     if (attachments?.length) p.attachments=attachments;
+    const m=route(trafficSession),scope=scopeOf(trafficSession);
+    let tracked;
     const submit=async()=>{
       // Only own standalone Studio sends; never cancel the active parent of a queued input.
-      if (!followup) guard.track(key,submissionId,sessionId);
+      if (!followup) tracked=guard.track(key,submissionId,sessionId,m,scope);
+      else if(m) guard.before(m,scope);
       const receipt=await call('chat.send',p,120000);
+      if(receipt?.queued || receipt?.error) guard.forget(tracked);
+      else guard.canonical(tracked,receipt?.runId);
       if(sessionId&&!followup&&key.startsWith('agent:')&&!receipt?.error)saveTopic(sessionId,cleanUser(message));return receipt;};
     try { return await submit(); }
     catch (e) {
-      if (!/archiv|cold|TRANSCRIPT_COLD/i.test(e.message || '')) throw e;
+      if(e.code==='TRAFFIC_COOLDOWN'){guard.blocked(key,submissionId,m);throw e}
+      if (!/archiv|cold|TRANSCRIPT_COLD/i.test(e.message || '')) {
+        if(e.status===429||e.code==='rate_limit')guard.external(tracked,'error',{...e,status:429});
+        else if(!/timeout|disconnect|socket|超时|断开/i.test(e.message||''))guard.forget(tracked);
+        throw e;
+      }
       checkSession(await describe(key),sessionId);
       await call('sessions.patch',{key,archived:false,expectedSessionId:sessionId},60000);
       return submit();
@@ -366,8 +377,10 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
       if (p.errorDetail && typeof p.errorDetail === 'object') chatPayload.errorDetail = p.errorDetail;
       if (p.errorKind) chatPayload.errorKind = p.errorKind;
       if (limited.has(f)) {
+        const meta=guard.detail(f);
+        if(meta)chatPayload.errorDetail={...p.errorDetail,...Object.fromEntries(Object.entries(meta).filter(([,v])=>v!=null&&v!==''))};
         chatPayload.errorKind = 'rate_limit';
-        chatPayload.errorMessage = '模型持续限流，已停止本轮自动重试。请稍后再试或切换模型。';
+        chatPayload.errorMessage=p.state==='aborted'?'模型持续限流，已停止本轮自动重试。':'模型限流，本轮未完成。';
       }
       if (p.stopReason) chatPayload.stopReason = p.stopReason;
       return { event: 'chat', payload: chatPayload };
@@ -473,5 +486,5 @@ module.exports = function createNewBackend({ runtimeDir = platform.runtimeDir(),
     });
   }
 
-  return { withdraw, workbench, workAction, available, versions, status, listSessions, transcript, history, prepare, tune, models, setModel, send, abort, listQuestions, getQuestion, resolveQuestion, subscribe, call, onOutput };
+  return { traffic:guard, withdraw, workbench, workAction, available, versions, status, listSessions, transcript, history, prepare, tune, models, setModel, send, abort, listQuestions, getQuestion, resolveQuestion, subscribe, call, onOutput };
 };

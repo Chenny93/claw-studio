@@ -300,7 +300,9 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
   let pendingTask = null;  // { id, ... } awaiting user approval
   const { MAX_RETRIES, retryNumber } = require('./traffic-guard');
   let unresolved = null;
-  let cooldownUntil = 0;
+  let cooldownUntil = 0, cooldownModel='';
+  const plannerModel=m=>!m||m==='auto'?'google-vertex/'+(process.env.STARDIVE_PLANNER_MODEL||'gemini-helium'):m;
+  const traffic=newBackend?.traffic;
   let activeAbort = null;  // { id, controller, sessionKey, runId, stopped: boolean }
 
   function defaultData() {
@@ -405,7 +407,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
   // Status-first: NEVER captures a screenshot.
   async function status() {
     const d = load();
-    const cua = await checkCuaHealth(2000);
+    const cua = d.settings.useMock ? {online:false,isMock:true,cuaUrl:d.settings.cuaUrl} : await checkCuaHealth(2000);
     return {
       ok: true,
       cua,
@@ -421,7 +423,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
         capturedAt: lastSnapshot.capturedAt,
       } : null,
       running: !!activeAbort,
-      stopState: stopState(), cooldownUntil,
+      stopState: stopState(), cooldownUntil:plannerModel(d.settings.model)===cooldownModel?cooldownUntil:0,
       retryCount: activeAbort?.retryCount || 0,
       pendingApproval: pendingTask ? {
         id: pendingTask.id,
@@ -639,6 +641,9 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
     const modelId = (rawModel && rawModel !== 'auto' && rawModel.startsWith('google-vertex/'))
       ? rawModel.slice('google-vertex/'.length)
       : String(process.env.STARDIVE_PLANNER_MODEL || 'gemini-helium').trim();
+    const fastModel='google-vertex/'+modelId;
+    const fast=traffic?.track(PLANNER_SESSION_KEY,'fast-'+abortCtx.id,abortCtx.id,fastModel,'vertex-fast');
+    try {
     const tok = await getVertexToken();
     const host = loc === 'global' ? 'aiplatform.googleapis.com' : (loc + '-aiplatform.googleapis.com');
     const url = 'https://' + host + '/v1/projects/' + project + '/locations/' + loc + '/publishers/google/models/' + modelId + ':generateContent';
@@ -676,11 +681,16 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
       abortCtx.controller.signal.removeEventListener('abort', onParentAbort);
     }
     if (r.status === 429) {
-      cooldownUntil = Date.now() + 30000;
-      throw Object.assign(Error('Vertex 限流，规划暂停 30 秒，未向网关重复提交。'), { rateLimited: true });
+      const header=r.headers?.get?.('retry-after');
+      const reset=header?(/^\d+$/.test(header)?Date.now()+Number(header)*1000:Date.parse(header)):0;
+      if(fast)fast.http=1;
+      traffic?.external(fast,'error',{status:429,rateLimitResetAt:reset});
+      cooldownModel=fastModel;cooldownUntil=fast?.until||Date.now()+60000;
+      throw Object.assign(Error('Vertex 限流，规划进入冷却，未向网关重复提交。'), { rateLimited: true });
     }
     const j = await r.json();
     if (!r.ok) throw Error('Vertex fast planner HTTP ' + r.status + ': ' + ((j && j.error && j.error.message) || 'error'));
+    traffic?.external(fast,'final');
     const reply = (j.candidates && j.candidates[0] && j.candidates[0].content && Array.isArray(j.candidates[0].content.parts))
       ? j.candidates[0].content.parts.filter(p => p && typeof p.text === 'string').map(p => p.text).join('\n')
       : '';
@@ -691,6 +701,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
     const steps = mode === 'guide' ? [] : (Array.isArray(parsed.steps) ? parsed.steps.slice(0, 16) : []);
     const annotations = Array.isArray(parsed.annotations) ? parsed.annotations.slice(0, 20) : [];
     return { explanation: String(parsed.explanation || ''), annotations, steps, planner: 'vertex-fast/' + modelId };
+    }finally{traffic?.forget(fast)}
   }
 
   function stopState() {
@@ -770,6 +781,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
       }
     }
 
+    let tracked;
     const reply = await new Promise((resolve, reject) => {
       let off = null;
       let done = false;
@@ -791,8 +803,8 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
         const retry = retryNumber(o);
         if (retry) {
           abortCtx.retryCount = retry;
-          if (retry > MAX_RETRIES) {
-            cooldownUntil = Date.now() + 30000;
+          if (!traffic && retry > MAX_RETRIES) {
+            cooldownModel=resolvedModel;cooldownUntil = Date.now() + 60000;
             finish(reject, Error('规划模型持续限流，已请求停止重试。请稍后再试。'));
           }
           return;
@@ -828,12 +840,19 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
       }, false, false)).then(unsub => {
         off = unsub;
         if (done) { try { off && off(); } catch {} return; }
+        tracked=traffic?.track(key,runId,s.sessionId,resolvedModel,require('./traffic-guard').scopeOf(s),async()=>{
+          cooldownModel=resolvedModel;cooldownUntil=tracked.until;
+          finish(reject,Error('规划模型持续限流，已请求停止重试。'));
+          const ok=await cancelPlanner(abortCtx);
+          if(ok)traffic.external(tracked,'aborted');return {aborted:ok};
+        });
+        abortCtx.trafficRun=tracked;
         abortCtx.sent = abortCtx.submitting = true;
         return Promise.resolve().then(() => {
           if (done || abortCtx.stopped) { abortCtx.terminal = true; return; }
           return newBackend.call('chat.send', params, 30000);
         }).then(r => {
-          if (r?.runId) abortCtx.runId = r.runId;
+          if (r?.runId) {abortCtx.runId = r.runId;traffic?.canonical(tracked,r.runId)}
         }).finally(async () => {
           abortCtx.submitting = false;
           if (abortCtx.cancelling) await abortCtx.cancelling;
@@ -963,8 +982,8 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
     const clean = String(instruction || '').trim();
     if (!clean) throw Error('请输入或说出指令');
     if (activeAbort || unresolved) throw Error('上一任务运行中或停止未确认，请先停止');
-    if (Date.now() < cooldownUntil) throw Error('规划限流冷却中，请在 '+Math.ceil((cooldownUntil-Date.now())/1000)+' 秒后重试');
     const d = load();
+    if (plannerModel(d.settings.model)===cooldownModel && Date.now() < cooldownUntil) throw Error('规划限流冷却中，请在 '+Math.ceil((cooldownUntil-Date.now())/1000)+' 秒后重试');
     const mode = reqMode && MODES.has(reqMode) ? reqMode : d.settings.mode;
     if (mode === 'foreground' && !d.settings.foregroundConsent) {
       throw Error('前台模式已锁定，请先在「窗口与共享」中显式开启授权');
@@ -1093,6 +1112,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
       throw e;
     } finally {
       if (activeAbort === abortCtx) activeAbort = null;
+      if(!abortCtx.trafficRun?.stopping)traffic?.forget(abortCtx.trafficRun);
       abortCtx.release();
     }
   }
@@ -1217,7 +1237,7 @@ module.exports = function createStarDive({ dataDir, newBackend }) {
 
   return {
     status,
-    activity: () => ({ stopState: stopState(), cooldownUntil, retryCount: activeAbort?.retryCount || 0 }),
+    activity: () => ({ stopState: stopState(), cooldownUntil:plannerModel(load().settings.model)===cooldownModel?cooldownUntil:0, retryCount: activeAbort?.retryCount || 0 }),
     listWindows,
     updateSettings,
     observe,

@@ -4,7 +4,12 @@
 // - 发消息/模型/技能/定时任务：本机 OpenClaw 网关 WebSocket（与 Claw 原界面同一通道）
 const http = require('http'), fs = require('fs'), path = require('path'), net = require('net');
 const gw = require('./gw');
-const newBackend = require('./backend-new')();
+const trafficConfig=require('./config');
+const newBackend = require('./backend-new')({trafficOptions:{
+  logDir:path.join(process.env.CLAW_STATE_DIR||path.join(require('./platform').runtimeDir(),'state'),'logs'),
+  store:path.join(trafficConfig.DATA_DIR,'traffic-v2.json')
+}});
+const trafficUsage=require('./traffic-usage')(newBackend.call);
 const team=require('./genteam');
 const swarm=require('./swarm');
 const dshBackend = require('./backend-dsh')();
@@ -610,6 +615,7 @@ function serveWechatExport(u, res) {
   res.writeHead(200, { 'Content-Type': types[ext] || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': (ext === 'html' || ext === 'jsonl') ? 'no-store' : 'private, max-age=3600' });
   fs.createReadStream(abs).pipe(res);
 }
+const connectionSnapshot = require('./connection-status').create((...args) => newBackend.call(...args));
 const routes = {
   'POST /api/translate': async (u, res, req) => {
     const { text, to } = JSON.parse(await readBody(req) || '{}');
@@ -1321,6 +1327,13 @@ const newRoutes = {
     const body=JSON.parse(await readBody(req)), {key,message,submissionId,files=[],uploadedFiles=[]}=body;
     if (!key || !/^cs-[a-z0-9-]{16,80}$/i.test(submissionId||'') || !Array.isArray(files) || !Array.isArray(uploadedFiles) || (files.length+uploadedFiles.length)>20 || (!message?.trim()&&!files.length&&!uploadedFiles.length))
       return send(res,400,{error:'请刷新 Studio 并确认消息和附件'});
+    if(body.create&&typeof body.model==='string'&&body.model.length<256){
+      try{newBackend.traffic.before(body.model)}catch(e){
+        if(e.code!=='TRAFFIC_COOLDOWN')throw e;
+        newBackend.traffic.blocked(key,submissionId,body.model);
+        return send(res,429,{error:e.message,traffic:e.traffic});
+      }
+    }
     let session,plan,swarmPlan=null;
     if (body.swarm) {
       const g = swarm.guard(message || '', { team: body.team });
@@ -1351,7 +1364,9 @@ const newRoutes = {
     let text=(message||'').trim(); if(saved.length) text+=(text?'\n\n':'')+'[Attached files]\n'+saved.join('\n');
     let redacted=false; if(plan||swarmPlan){const rr=team.redact(text);if(rr.redacted){text=rr.text;redacted=true;}}
     const outboundMsg = plan ? team.wrap(text,plan,session,submissionId) : (swarmPlan ? swarm.wrap(text,{forced:swarmPlan.forced}) : text);
-    const r=await newBackend.send({key,message:outboundMsg,attachments,submissionId,sessionId:session.sessionId,goalAt:body.goalAt,followup:body.followup||session.hasActiveRun});
+    let r;
+    try { r=await newBackend.send({key,message:outboundMsg,attachments,submissionId,sessionId:session.sessionId,goalAt:body.goalAt,followup:body.followup||session.hasActiveRun,trafficSession:session}); }
+    catch(e){if(e.code==='TRAFFIC_COOLDOWN')return send(res,429,{error:e.message,traffic:e.traffic});throw e}
     send(res,200,{ok:true,key,runId:r.runId||submissionId,sessionId:session.sessionId,status:r.status,queued:r.queued,saved,redacted});
   },
   'GET /api/events': async (u, res, req) => {
@@ -1464,6 +1479,18 @@ http.createServer(async (req, res) => {
     if (!ur) return send(res, 404, { error: 'not found' });
     try { return await ur(); } catch (e) { if (!res.headersSent) return send(res, 400, { error: e.message }); return; }
   }
+  if(req.method==='GET' && ['/api/traffic/status','/api/traffic/report','/api/traffic/usage'].includes(u.pathname)){
+    const h=Number(u.searchParams.get('hours')||24);
+    if(![1,24,168].includes(h))return send(res,400,{error:'仅支持 1 / 24 / 168 小时'});
+    try{
+      if(u.pathname.endsWith('/usage'))return send(res,200,await trafficUsage(h===168?7:1));
+      if(u.pathname.endsWith('/report'))return send(res,200,await newBackend.traffic.report(h));
+      const {events,...status}=newBackend.traffic.summary(h);return send(res,200,status);
+    }catch{return send(res,503,{error:'模型健康数据暂不可用'})}
+  }
+  if (u.pathname === '/api/connections/status' && req.method === 'GET') {
+    try {return send(res,200,await connectionSnapshot());} catch {return send(res,503,{ok:false});}
+  }
   const rawBe = u.searchParams.get('backend') || req.headers['x-cs-backend'];
   const be = rawBe === 'dsh' ? 'dsh' : 'new';
   if (be === 'dsh') {
@@ -1482,4 +1509,4 @@ http.createServer(async (req, res) => {
   try { await h(u, res, req); }
   catch (e) { if (!res.headersSent) send(res, 502, { error: e.message }); }
 }).listen(PORT, '127.0.0.1', () => console.log('Claw 会话管理器: http://127.0.0.1:' + PORT));
-for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { starDiveLive.shutdown(); dshBackend.shutdown().finally(() => process.exit(0)); });
+for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { newBackend.traffic.flush(); starDiveLive.shutdown(); dshBackend.shutdown().finally(() => process.exit(0)); });

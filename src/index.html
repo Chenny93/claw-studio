@@ -76,7 +76,7 @@ button{cursor:pointer}
 .it.sel .nm2{color:var(--acc)}
 .nm2{font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:96px;color:var(--fg)}
 .it.batch .nm2{padding-right:8px}.it.unread .nm2{font-weight:650}.bsel{margin:0 6px 0 0;vertical-align:-1px}
-#batchbar{display:flex;gap:6px;align-items:center;padding:0 14px 6px;font-size:12px;color:var(--mut);flex-wrap:wrap}
+#batchbar{display:flex;gap:6px;align-items:center;padding:0 14px 6px;font-size:12px;color:var(--mut);flex-wrap:wrap}#batchbar[hidden]{display:none!important}
 #batchbar button{border:none;background:var(--hov);border-radius:7px;padding:3px 8px;font-size:12px;color:var(--fg2)}#batchbar button:hover{background:var(--sel);color:var(--acc)}
 #groupSel{margin:0 14px 6px;height:30px;border:1px solid var(--bd);border-radius:8px;background:var(--panel);font-size:12px;padding:0 8px}#groupSel[hidden]{display:none}
 #xpicksSide{margin:4px 14px 0;height:34px;text-align:left;border:1px solid var(--bd);background:var(--panel);color:var(--fg);border-radius:9px;font:inherit;font-size:12px;padding:0 10px;cursor:pointer}#xpicksSide:hover{background:var(--hov);border-color:var(--acc)}#xpicksSideN{float:right;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:rgba(16,185,129,.16);color:#059669;font-size:11px;font-weight:700;display:none;align-items:center;justify-content:center}.xp-pills{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.xp-pill{height:26px;padding:0 10px;border-radius:13px;border:1px solid var(--bd);background:var(--panel);color:var(--fg);font:inherit;font-size:11.5px;cursor:pointer}.xp-pill.on{border-color:var(--acc);color:var(--acc);background:var(--sel);font-weight:600}.xp-card{border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--panel)}.xp-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;margin-bottom:6px}.xp-tag{font-size:10.5px;padding:1px 7px;border-radius:10px;font-weight:600}.xp-tag.recon{background:rgba(124,58,237,.14);color:#7c3aed}.xp-tag.fee{background:rgba(217,119,6,.14);color:#d97706}.xp-tag.hobby{background:rgba(16,185,129,.14);color:#059669}.xp-tag.other{background:rgba(100,116,139,.14);color:#64748b}.xp-draft{background:var(--hov);border-radius:8px;padding:7px 9px;font-size:12px;margin:6px 0;white-space:pre-wrap;line-height:1.45}.xp-act{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.xp-btn{height:26px;padding:0 9px;border-radius:7px;border:1px solid var(--bd);background:var(--panel);color:var(--fg);font:inherit;font-size:11.5px;cursor:pointer}.xp-btn:hover{border-color:var(--acc)}.xp-btn.on{background:var(--sel);border-color:var(--acc);color:var(--acc);font-weight:600}
@@ -336,7 +336,7 @@ button.sw-sq{cursor:pointer}button.sw-sq:hover{transform:translateY(-1px);border
 .m.assistant .tx{padding-top:1px}
 .m.assistant .bd{flex:1;background:var(--abg);border:1px solid var(--bd);border-left:3px solid var(--acc);border-radius:4px 14px 14px 14px;padding:10px 16px 8px;box-shadow:var(--shadow)}
 .m.assistant.cont .bd{border-top-left-radius:14px}
-.m.assistant .bd{position:relative}.m.assistant .ops{position:absolute;top:6px;right:8px;margin:0;background:var(--abg);border-radius:8px;padding:2px}.m.assistant .bd{padding-bottom:10px}
+.m.assistant .bd{position:relative;padding-bottom:8px}.m.assistant .ops{position:static;flex-wrap:wrap;gap:2px 4px;margin-top:6px;padding:0;background:transparent}
 .tx p{margin:0 0 .7em}.tx p:last-child{margin-bottom:0}
 .tx h1,.tx h2,.tx h3,.tx h4{margin:1.1em 0 .45em;line-height:1.35;letter-spacing:-.01em}
 .tx h1{font-size:1.3em}.tx h2{font-size:1.17em}.tx h3{font-size:1.05em}.tx h4{font-size:1em}
@@ -392,10 +392,10 @@ button.sw-sq{cursor:pointer}button.sw-sq:hover{transform:translateY(-1px);border
 mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 
 .r .ts{font-variant-numeric:tabular-nums}
-.ops{display:flex;gap:2px;margin-top:4px;opacity:0;transition:opacity .15s}
+.ops{display:flex;flex-wrap:wrap;gap:2px;margin-top:4px;opacity:0;transition:opacity .15s}
 .m:hover .ops,.m.lastu .ops{opacity:1}
 .m.user .ops{justify-content:flex-end}
-.ops button{border:none;background:transparent;border-radius:6px;padding:1px 8px;font-size:11.5px;color:var(--mut);transition:background .12s,color .12s}
+.ops button{border:none;background:transparent;border-radius:6px;padding:1px 8px;font-size:11.5px;color:var(--mut);white-space:nowrap;flex-shrink:0;transition:background .12s,color .12s}
 .ops button:hover{background:var(--hov);color:var(--fg)}
 .m.user .ops [data-op=edit]{display:none}.m.user.lastu .ops [data-op=edit]{display:inline-block}
 .m.edited .tx{opacity:.5;filter:saturate(.4)}.m.edited .ops{display:none}
@@ -771,7 +771,8 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 #mmenubtn,#sideoverlay{display:none}
 @media (max-width:900px){
   body{display:block;overflow:hidden}
-  #side{position:fixed;top:0;left:0;bottom:0;height:100dvh;width:min(86vw,340px);z-index:38;transform:translateX(-105%);transition:transform .22s ease;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);border-right:1px solid var(--bd);box-shadow:none;pointer-events:none}
+  #side{position:fixed;top:0;left:0;bottom:0;height:100dvh;width:min(86vw,340px);z-index:38;transform:translateX(-105%);transition:transform .22s ease;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);border-right:1px solid var(--bd);box-shadow:none;pointer-events:none;display:block;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  #side>#teamChatSide,#side>#todoSide,#side>#xpicksSide,#side>#tgSide,#side>#cmSide,#side>#stardiveSide,#side>#upgSide{display:inline-flex;vertical-align:top;width:calc(50% - 16px);margin:4px 6px 0;height:32px;padding:0 8px;font-size:11.5px;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   body.side-open #side{transform:translateX(0);box-shadow:0 0 0 1px var(--bd),12px 0 44px rgba(0,0,0,.35);pointer-events:auto}
   #sideoverlay{display:block;position:fixed;inset:0;z-index:37;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .2s}
   body.side-open #sideoverlay{opacity:1;pointer-events:auto}
@@ -791,12 +792,14 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
   #subb{padding:0 7px;font-size:11px;margin-left:0}
   #attlist{margin-left:0}#attlb{height:30px;padding:0 7px;font-size:11px;gap:3px}#attlb span:last-child{display:none}
   #msgs{min-height:0;padding:14px 12px 16px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 16px,#000 calc(100% - 10px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 16px,#000 calc(100% - 10px),transparent 100%)}
-  #list{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  #list{flex:0 0 auto;max-height:none;overflow:visible;-webkit-mask-image:none;mask-image:none;padding:4px 8px 10px}
   #q,#wsin,#mq,#desk input,#desk textarea,.modal input,.modal textarea,.modal select{font-size:16px}
   .m{gap:8px;margin-bottom:16px}
   .av{width:26px;height:26px;font-size:13px;margin-top:1px}
   .m.user .bd{max-width:88%}
   .m.assistant .bd{padding:8px 12px;border-radius:4px 12px 12px 12px}
+  .m.assistant .ops{opacity:.85;gap:2px}
+  .ops button{padding:3px 7px;font-size:11.5px}
   .tx{font-size:14.5px;line-height:1.6}
   .imgs img{max-width:100%}
   .imgs img.chatThumb{width:min(58vw,220px);height:auto;min-height:100px}
@@ -880,6 +883,23 @@ body:not(.be-new) #sideChatBtn,body:not(.be-new) .ops [data-op="side"]{display:n
 @media(max-width:720px){#teamchatbtn,#sideChatBtn{padding:6px 7px;font-size:11px}}
 
 /* StarDive v0.7.0 Console (official sRGB palette) */
+#tgSide{margin:4px 14px 0;flex:none;height:34px;text-align:left;border:1px solid var(--bd);background:var(--panel);color:var(--fg);border-radius:9px;font:inherit;font-size:12px;padding:0 10px;cursor:pointer;display:flex;align-items:center;gap:8px}
+#tgSide:hover,#tgPanel button:hover{background:var(--hov)}
+#tgPanel{padding:0;width:min(610px,94vw);max-width:94vw;max-height:88dvh;background:var(--panel);color:var(--fg);border:1px solid var(--bd);border-radius:18px;box-shadow:0 24px 80px #0003;font-size:13px;overflow:hidden;line-height:1.55}
+#tgPanel[open]{display:flex;flex-direction:column}#tgPanel::backdrop{background:#10203266}#tgPanel header,#tgPanel footer,#tgPanel .tgTools,.tgLine{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+#tgPanel header,#tgPanel footer,#tgPanel .tgTools{padding:10px 16px;border-bottom:1px solid var(--bd)}#tgTitle{font-size:17px}#tgPanel .tgHint,#tgState{opacity:.76;font-size:12px}#tgScroll{overflow:auto;overscroll-behavior:contain;padding:12px 16px;overflow-wrap:anywhere}
+#tgPanel :is(input,select,button){font:inherit;padding:6px 9px;border-radius:8px;border:1px solid var(--bd);color:inherit;background:var(--panel)}#tgSearch{min-width:30px;flex:1}#tgPanel button,#tgPanel summary{cursor:pointer}#tgPanel #tgClose{font-size:20px;border:none}#tgPanel article{border:1px solid var(--bd);border-radius:13px;padding:12px;margin-top:12px}.tgChip{white-space:nowrap;border-radius:14px;padding:3px 9px;background:#369a991f;font-size:12px}.tgStats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.tgStats b{display:block;font-size:16px}.tgStats small{opacity:.76}#tgPanel details{padding:10px 0;border-bottom:1px solid var(--bd)}#tgPanel summary{font-weight:600}#tgPanel .tgEvent{padding:8px 0;border-top:1px solid var(--bd);font-size:12px}#tgPanel footer{border-top:1px solid var(--bd)}.tgBucket{display:grid;grid-template-columns:145px 1fr 36px;align-items:center;gap:6px;font-size:11px}.tgBucket i{background:#238e98;height:6px;border-radius:4px}.tgFlag.tgWarn{color:#b9751d!important;background:#d8933120!important}#retryBanner.tgAlert{flex-wrap:wrap;align-items:center;gap:6px}#retryBanner.tgAlert .rb-txt{flex:1 1 100%;white-space:normal;overflow-wrap:anywhere;line-height:1.6}#retryBanner.tgAlert button:disabled{opacity:.58;cursor:default}
+@media(max-width:520px){.tgStats{grid-template-columns:repeat(2,1fr)}#tgPanel .tgTools{padding:9px}.tgLine{flex-wrap:wrap}}
+#cmSide{margin:4px 14px 0;flex:none;height:34px;text-align:left;border:1px solid var(--bd);background:var(--panel);color:var(--fg);border-radius:9px;font:inherit;font-size:12px;padding:0 10px;cursor:pointer;display:flex;align-items:center;gap:8px}
+#cmSide:hover,#cmDialog button:hover{background:var(--hov)}
+#cmDialog{width:min(460px,94vw);max-width:94vw;max-height:88dvh;padding:0;border:1px solid var(--bd);border-radius:18px;color:var(--fg);background:var(--panel);box-shadow:0 24px 80px #0003;font-size:13px}
+#cmDialog[open]{display:flex;flex-direction:column}#cmDialog::backdrop{background:#101a2a66}
+#cmDialog header,#cmDialog footer,#cmDialog .cmRow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 18px;flex:none}
+#cmDialog header{border-bottom:1px solid var(--bd)}#cmDialog footer{border-top:1px solid var(--bd)}#cmTitle{font-size:17px}
+#cmBody{overflow:auto;overscroll-behavior:contain;padding:12px 18px}#cmDialog .cmRow{padding:8px 0;border-bottom:1px solid var(--bd);flex-wrap:wrap}#cmDialog .cmMuted{font-size:12px;opacity:.76;line-height:1.6}
+#cmDialog .cmState{font-size:12px;white-space:nowrap;background:var(--hov);border-radius:12px;padding:3px 9px}#cmDialog .cmState:before{content:'●';margin-right:5px;color:#9ba6b4}
+#cmDialog .cmState[data-s=online]:before{color:#18ac79}#cmDialog .cmState:is([data-s=auth],[data-s=offline],[data-s=conflict],[data-s=unhealthy]):before{color:#ed8050}
+#cmDialog h3{font-size:13px;margin:17px 0 4px}#cmDialog .cmSummary{padding:12px;background:#299d991a;border-radius:10px;line-height:1.6}#cmDialog button{font:inherit;cursor:pointer;border:1px solid var(--bd);border-radius:9px;padding:7px 12px;color:inherit;background:transparent}#cmDialog #cmClose{font-size:20px;border:0}
 #stardiveSide{margin:4px 14px 0;height:34px;text-align:left;border:1px solid var(--bd);background:var(--panel);color:var(--fg);border-radius:9px;font:inherit;font-size:12px;padding:0 10px;cursor:pointer;display:flex;align-items:center;gap:7px}
 #stardiveSide:hover{background:var(--hov);border-color:#006781}
 #stardiveDot{margin-left:auto;width:8px;height:8px;border-radius:50%;background:#945700;flex-shrink:0}
@@ -1013,6 +1033,8 @@ body.sd-banner-mode #sdFullBtn{display:inline-flex!important}
   <button id="teamChatSide" hidden title="打开 GenTeam 团队群聊">💬 GenTeam 团队群聊</button>
   <button id="todoSide" hidden title="跨会话待办清单">✅ 待办清单 <span id="todoSideN"></span></button>
   <button id="xpicksSide" title="X Curated Picks 痛点精选看板">🐦 X 精选 <span id="xpicksSideN"></span></button>
+  <button id="tgSide" title="Traffic Guard · 模型健康与流量"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/><path d="M3 3v18h18" opacity=".45"/></svg>模型健康与流量</button>
+  <button id="cmSide" title="Claw Connection Manager · Windows 连接状态"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="20" height="13" rx="3"/><path d="M12 16v5m-5 0h10M5 10h3l2-4 4 7 2-3h3"/></svg>连接管理</button>
   <button id="stardiveSide" title="StarDive · 远程 Windows 控屏与语音控制台"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5C6.8 4.8 12.8 3.2 17.5 5.5C15.6 5.6 13.8 6.4 12.5 7.8C10.5 6.9 7.9 7.4 6.5 9.5Z" fill="#006781"/><path d="M19.5 14.5C17.2 19.2 11.2 20.8 6.5 18.5C8.4 18.4 10.2 17.6 11.5 16.2C13.5 17.1 16.1 16.6 17.5 14.5Z" fill="#005D78"/><circle cx="12" cy="12" r="2.6" fill="#48DAF5"/></svg><span>StarDive</span><span id="stardiveDot"></span></button>
   <button id="upgSide" title="OpenClaw & DeepSeekHarness 版本升级监控看板与总结卡片"><span>🔄</span><span>升级监控</span><span class="sp"></span><span id="upgSideN"></span></button>
   <div id="filters"><button data-f="all" class="on">全部</button><button data-f="chat">对话</button><button data-f="archive" hidden>归档</button><button data-f="pinned">置顶</button><button data-f="unnamed">未命名</button><button data-f="cron">定时</button><button data-f="sub">子任务</button><button id="batchbtn" hidden type="button" title="批量选择会话">☑ 批量</button></div>
@@ -1487,7 +1509,7 @@ const _ES=window.EventSource;window.EventSource=function(u,o){return new _ES(wit
 const apiInflight=new Map();
 const api=async(p,body)=>{if(!body){const k=withBe(p);if(apiInflight.has(k))return apiInflight.get(k);const pr=apiRaw(p).finally(()=>apiInflight.delete(k));apiInflight.set(k,pr);return pr;}return apiRaw(p,body);};
 // GET 20s 超时 + 同一地址并发去重：防止轮询堆积占满浏览器每站 6 个连接（会让 /api/ping 排队超时、误报断线）
-const apiRaw=async(p,body)=>{const ac=body?null:new AbortController();const tm=ac&&setTimeout(()=>ac.abort(),30000);let r;try{r=await fetch(withBe(p),body?{method:'POST',body:JSON.stringify(body)}:{signal:ac.signal});}catch(e){if(ac&&ac.signal.aborted)throw new Error('请求超时，请稍后重试');throw e;}finally{tm&&clearTimeout(tm);}const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||r.status);return j;};
+const apiRaw=async(p,body)=>{const ac=body?null:new AbortController();const tm=ac&&setTimeout(()=>ac.abort(),30000);let r;try{r=await fetch(withBe(p),body?{method:'POST',body:JSON.stringify(body)}:{signal:ac.signal});}catch(e){if(ac&&ac.signal.aborted)throw new Error('请求超时，请稍后重试');throw e;}finally{tm&&clearTimeout(tm);}const j=await r.json();if(!r.ok||j.error)throw Object.assign(new Error(j.error||r.status),{traffic:j.traffic});return j;};
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2400);}
 
 // ---------- 主题 ----------
@@ -2828,11 +2850,11 @@ function renderMpop(){
   list.forEach((m,i)=>{const f=fam(m.id);if((mtab==='all'||mtab==='openrouter'||mtab==='requesty'||mtab==='vertex')&&!q&&f!==g){g=f;h+='<div class="mg">'+FAM[f][0]+'</div>';}
     const prov=/^openrouter\//i.test(m.id)?'<i class="bdg">OpenRouter</i>':/^requesty\//i.test(m.id)?'<i class="bdg">Requesty</i>':/^google-vertex\//i.test(m.id)?'<i class="bdg">Vertex</i>':'';
     const sid=m.id.replace(/^(openrouter|requesty|google-vertex)\//,'');
-    h+='<div class="mo '+(m.id===cur?'cur ':'')+(i===mkb?'kb':'')+'" data-id="'+esc(m.id)+'"><span class="mi f-'+f+'">'+FAM[f][1]+'</span><div class="mt"><b>'+esc(m.name)+'</b><span>'+(m.id===defModel?'<i class="bdg def">默认</i>':'')+prov+'<i class="bdg">'+esc(sid)+'</i>'+(m.vision===true?'<i class="bdg">看图</i>':m.vision===false?'<i class="bdg">仅文字</i>':'<i class="bdg">视觉未知</i>')+(m.tools===true?'<i class="bdg">工具</i>':m.tools===false?'<i class="bdg">无工具</i>':'')+(m.ctx?'<i class="bdg">'+ctxs(m.ctx)+' 上下文</i>':'')+'</span></div><span class="ck">'+(m.id===cur?'✓':'')+'</span></div>';});
+    h+='<div class="mo '+(m.id===cur?'cur ':'')+(i===mkb?'kb':'')+'" data-id="'+esc(m.id)+'"><span class="mi f-'+f+'">'+FAM[f][1]+'</span><div class="mt"><b>'+esc(m.name)+'</b><span>'+(m.id===defModel?'<i class="bdg def">默认</i>':'')+prov+(BACKEND==='new'?'<i class="bdg tgFlag">暂无记录</i>':'')+'<i class="bdg">'+esc(sid)+'</i>'+(m.vision===true?'<i class="bdg">看图</i>':m.vision===false?'<i class="bdg">仅文字</i>':'<i class="bdg">视觉未知</i>')+(m.tools===true?'<i class="bdg">工具</i>':m.tools===false?'<i class="bdg">无工具</i>':'')+(m.ctx?'<i class="bdg">'+ctxs(m.ctx)+' 上下文</i>':'')+'</span></div><span class="ck">'+(m.id===cur?'✓':'')+'</span></div>';});
   $('#mlist').innerHTML=h||'<div class="hint" style="padding:20px;text-align:center">没有匹配的模型</div>';
-  const k=$('#mlist .mo.kb');if(k)k.scrollIntoView({block:'nearest'});
+  window.syncTrafficFlags?.();const k=$('#mlist .mo.kb');if(k)k.scrollIntoView({block:'nearest'});
 }
-function openMpop(){closePops();teamPicker();mkb=0;$('#mq').value='';renderMpop();$('#mpop').classList.add('open');const c=$('#mlist .mo.cur');if(c)c.scrollIntoView({block:'center'});setTimeout(()=>$('#mq').focus(),30);}
+function openMpop(){closePops();teamPicker();mkb=0;$('#mq').value='';renderMpop();$('#mpop').classList.add('open');window.tgPicker?.();const c=$('#mlist .mo.cur');if(c)c.scrollIntoView({block:'center'});setTimeout(()=>$('#mq').focus(),30);}
 function closePops(){$('#mpop').classList.remove('open');$('#wspop').classList.remove('open');$('#ctxpop').classList.remove('open');const mp=document.getElementById('memepop');if(mp)mp.classList.remove('open');const tmp=document.getElementById('teamMemePop');if(tmp)tmp.hidden=true;const ap=document.getElementById('attpop');if(ap)ap.classList.remove('open');}
 function chooseModel(id){$('#model').value=id;closePops();syncMpick();$('#model').dispatchEvent(new Event('change'));}
 $('#mpick').onclick=e=>{e.stopPropagation();$('#mpop').classList.contains('open')?closePops():openMpop();};
@@ -3130,6 +3152,7 @@ async function sendNative(text,draftQuote){
     if(r.redacted)toast('检测到敏感信息，已在发送前脱敏为 ***');
     lastSentSet(origin||key,draft);
     if(create&&team&&r.sessionId){localStorage.setItem(teamStorage(r),team);if(here())newTeam=null;}
+    if(here()&&!r.queued)window.cancelRetryTimer?.(true);
     uncertain.delete(slot);rememberInput(key,r.runId||submissionId);
     if(!here()){
       const saved=nativeDrafts.get(slot);
@@ -3144,7 +3167,7 @@ async function sendNative(text,draftQuote){
     if(!runId&&r.status!=='ok'&&!r.queued&&view.finished!==r.runId){setBusy(r.runId);liveT={key,sendT:Date.now(),ttft:null};}
     syncHistory(view,create,true);load().then(()=>{if(currentView(view))showHdr();});
   }catch(e){
-    if(here()){quote=draftQuote;renderQ();delivery('未确认送达 · 草稿已保留 · '+e.message);toast(e.message);}
+    if(here()){quote=draftQuote;renderQ();delivery((e.traffic?'本地保护 · 未发送 · 草稿已保留 · ':'未确认送达 · 草稿已保留 · ')+e.message);toast(e.message);if(e.traffic&&selKey)window.openTraffic?.();}
   }finally{if(v)v.sending=false;if(here())$('#inp').focus();}
 }
 let composerSending=false;
@@ -4625,6 +4648,7 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
 
   // ---------- 2. Try at 限流定时自动重试 ----------
   let retryTimer = null, retryTargetAt = 0, retryKey = null, retryLabel = "";
+  let limitClock=null,modelChangedAt=0;const shownLimits=new Set();
   function fmtClock(ms){
     try { return new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ms)); }
     catch { const d = new Date(ms); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
@@ -4693,6 +4717,7 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     paintRetryBanner();
   }
   window.cancelRetryTimer = function(hide){
+    if(hide){clearInterval(limitClock);limitClock=null;$('#retryBanner')?.classList.remove('tgAlert')}
     if(retryTimer){ clearInterval(retryTimer); retryTimer = null; }
     if(hide){ retryKey = null; retryTargetAt = 0; retryLabel = ""; const el = $("#retryBanner"); if(el){ el.hidden = true; el.classList.remove("armed"); } }
     else paintRetryBanner();
@@ -4704,22 +4729,43 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     const resetAt = parseResetAt(p);
     const recoverable = resetAt > 0 || /rate.?limit|quota|429|timeout|overload|529|billing|malformed|限流|配额|超时|繁忙/i.test(msg + " " + reason);
     if(!recoverable) return;
+    if (/rate.?limit|429|限流/i.test(reason+' '+msg)) {
+      const d=p.errorDetail||{}, g=d.guard||{};
+      const model=[d.provider,d.model].filter(x=>typeof x==='string'&&x).join('/') || '模型未上报';
+      if(p.sessionKey&&p.sessionKey!==selKey||g.runId&&g.runId!==p.runId)return;
+      if(g.at && (Date.now()-g.at>300000 || (g.started&&g.started<modelChangedAt&&model!==$('#model').value)))return;
+      const identity=selKey+'|'+p.runId;
+      if(p.runId && shownLimits.has(identity))return;
+      if(p.runId){shownLimits.add(identity);if(shownLimits.size>200)shownLimits.delete(shownLimits.values().next().value)}
+      cancelRetryTimer(true);retryKey=selKey;
+      const el=$('#retryBanner');el.classList.add('tgAlert');
+      const confirmed=p.state==='aborted'&&g.confirmed===true;
+      const why=({retries:'重试预算已用完',duration:'持续限流达到 60 秒',http:'已达到 HTTP 429 预算',provider:'服务商限流'})[g.reason]||'请求受限';
+      const time=new Date(g.at||Date.now()).toLocaleTimeString('zh-CN',{hour12:false});
+      const summary=[model+' · '+time,confirmed?'已确认停止':p.state==='aborted'?'本轮已中止':'本轮未完成',why];
+      if(g.first&&g.at)summary.push('自首次限流 '+Math.max(0,Math.round((g.at-g.first)/1000))+' 秒');
+      if(g.http)summary.push('观测到 '+g.http+' 次 HTTP 429');
+      summary.push('服务商恢复：'+(resetAt?new Date(resetAt).toLocaleString('zh-CN'):'未提供'));
+      el.innerHTML='<span class="rb-txt">'+esc(summary.join(' · '))+'<br><b id="tgWait"></b></span><button class="rb-btn" id="rbNow" title="只发送“继续”，不重复提交原消息或附件">继续任务</button><button class="rb-btn" id="tgSwitch">切换模型</button><button class="rb-btn" id="tgMore">查看详情</button><button class="rb-x" id="rbDismiss" aria-label="关闭提示">×</button>';
+      el.hidden=false;
+      const btn=el.querySelector('#rbNow'),label=el.querySelector('#tgWait');
+      const update=()=>{const remaining=Math.max(g.until||0,resetAt||0)-Date.now();label.textContent=remaining>0?'本地冷却剩余 '+fmtRemain(remaining)+' · 不会自动重发':g.until?'本地冷却已结束，等待下一次请求验证':'可稍后手动继续';btn.disabled=remaining>0||!!runId||composerSending;if(remaining<=0&&!btn.disabled)clearInterval(limitClock)};
+      limitClock=setInterval(update,1000);update();
+      btn.onclick=()=>{if(btn.disabled||retryKey!==selKey||runId||composerSending)return;if($('#inp').value||files.length||quote){toast('已保留草稿、附件或引用，请先处理后再继续');return}cancelRetryTimer(true);sendContinueNow()};
+      el.querySelector('#tgSwitch').onclick=()=>openMpop();el.querySelector('#tgMore').onclick=()=>window.openTraffic();el.querySelector('#rbDismiss').onclick=()=>cancelRetryTimer(true);return;
+
+    }
+    cancelRetryTimer(true);
     retryKey = selKey; retryTargetAt = resetAt;
     retryLabel = resetAt > Date.now() + 2000
       ? ((p && p.errorDetail && p.errorDetail.provider) ? p.errorDetail.provider + " " : "") + "配额限流，预计 " + fmtClock(resetAt) + " 重置"
       : (reason ? "错误：" + reason : (msg.slice(0, 80) || "请求中断"));
-    if (/rate.?limit|429|限流/i.test(reason+' '+msg)) {
-      const d=p.errorDetail||{};
-      const model=[d.provider,d.model].filter(x=>typeof x==='string').join('/') || '当前模型';
-      const when=resetAt>Date.now()+2000?'预计 '+fmtClock(resetAt)+' 恢复':'未提供恢复时间';
-      retryLabel=model+' 请求受限，'+(p.state==='aborted'?'已停止本轮重试。':'')+when+'。请稍后重试或切换模型。';
-    }
     paintRetryBanner();
   };
   const mainInp = $("#inp");
   if(mainInp) mainInp.addEventListener("input", () => { if(retryTimer){ toast("已取消自动重试"); cancelRetryTimer(false); } });
   const modelSel = $("#model");
-  if(modelSel) modelSel.addEventListener("change", () => { if(retryTimer || retryKey) cancelRetryTimer(true); });
+  if(modelSel) modelSel.addEventListener("change", () => { modelChangedAt=Date.now();if(retryTimer || retryKey) cancelRetryTimer(true); });
   let lastSeenKey = selKey;
   setInterval(() => {
     if(selKey !== lastSeenKey){
@@ -4911,7 +4957,7 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
     }
     if(mp)mp.textContent=s.model||'auto';
     if(sdEl('sdCuaUrl')&&document.activeElement!==sdEl('sdCuaUrl'))sdEl('sdCuaUrl').value=s.cuaUrl||'';
-    if(sdEl('sdCuaStatus'))sdEl('sdCuaStatus').textContent=online?('✅ 已连接 '+st.cua.cuaUrl+'（'+(st.cua.platform||'win32')+'）'):('⚠️ 未连接 '+((st.cua&&st.cua.cuaUrl)||'')+'：'+((st.cua&&st.cua.error)||'离线')+'。可先使用「离线模拟演示」。');
+    if(sdEl('sdCuaStatus'))sdEl('sdCuaStatus').textContent=mock?'模拟模式 · 未探测真实 CUA':online?('✅ 已连接 '+st.cua.cuaUrl+'（'+(st.cua.platform||'win32')+'）'):('⚠️ 未连接 '+((st.cua&&st.cua.cuaUrl)||'')+'：'+((st.cua&&st.cua.error)||'离线')+'。可先使用「离线模拟演示」。');
     if(sdEl('sdFgConsent'))sdEl('sdFgConsent').checked=!!s.foregroundConsent;
     if(sdEl('sdShareConsent'))sdEl('sdShareConsent').checked=!!s.consentAccepted;
     if(sdEl('sdVoiceAutoSend'))sdEl('sdVoiceAutoSend').checked=sd.voiceAutoSend;
@@ -5822,4 +5868,71 @@ if(location.hash.includes('updtest'))setTimeout(()=>handleUpd({current:'0.1.780'
   setTimeout(refresh, 2500);
 })();
 
-</script></body></html>
+</script><dialog id="cmDialog" aria-labelledby="cmTitle">
+ <header><div><strong id="cmTitle">连接管理</strong><div class="cmMuted">Chenny-Windows · 只读监测</div></div><button id="cmClose" aria-label="关闭连接管理">×</button></header>
+ <div id="cmBody"><div class="cmSummary" id="cmSummary" role="status">正在核对连接…</div>
+ <h3>服务器实测</h3><div id="cmRemote"></div>
+ <h3>Windows 本地状态</h3><div id="cmLocal"></div>
+ <p class="cmMuted">本地心跳超过 60 秒即失效。Chrome Guard 仅检查采样服务，不代表扩展已加载。连接管理不会关闭浏览器或标签页。</p></div>
+ <footer><span id="cmTime" class="cmMuted"></span><button id="cmRefresh">重新检测</button></footer>
+</dialog>
+<script>
+(()=>{
+ const el=id=>document.getElementById('cm'+id), dialog=el('Dialog');
+ const labels={online:'在线',offline:'离线',unknown:'未知',disabled:'已停管',paused:'暂停恢复',waiting:'等待依赖',conflict:'已有进程或端口冲突',backoff:'退避等待',unhealthy:'服务无响应',checking:'复检中',reconnecting:'重连中',starting:'启动中',unpaired:'未配对',missing:'缺少本机文件',inventory:'无法核对进程',auth:'请检查认证',stale:'心跳已过期',unavailable:'未收到心跳'};
+ const statuses={studio:'Studio 正向隧道 · 28990',gateway:'Gateway 隧道 · 28816',node:'Windows Node',cua:'CUA 本地服务 · 28991',reverse:'CUA 反向隧道 · 28992',guard:'Chrome Guard · 28993',telemetry:'管理器心跳 · 28994'};
+ const state=b=>b===true?'online':b===false?'offline':'unknown';
+ function row(parent,title,s,detail){const item=document.createElement('div');item.className='cmRow';const left=document.createElement('div');left.textContent=title;
+ if(detail){const sub=document.createElement('div');sub.className='cmMuted';sub.textContent=detail;left.append(sub)}const stat=document.createElement('span');stat.textContent=labels[s]||labels.unknown;stat.className='cmState';stat.dataset.s=s;item.append(left,stat);el(parent).append(item)}
+ function render(r){el('Remote').replaceChildren();el('Local').replaceChildren();const live=r?.heartbeat==='live';
+ row('Remote','Windows Node',state(r?.node?.connected),r?.node?.paired===true?'已配对':r?.node?.paired===false?'未配对':'配对状态未知');row('Remote','CUA Flow · 反向访问',state(r?.cua));row('Remote','Connection Manager',live?'online':r?.heartbeat||'unknown');
+ el('Summary').textContent=!r?'检测失败，未沿用上次结果。':!live?'无法确认 Windows 本地服务。未收到有效心跳不等于电脑关机。':r.invalidControl?'控制文件异常，已暂停自动操作。':r.paused?'自动恢复已暂停，状态仍会更新。':r.node.connected&&r.cua?'Node 和 CUA 均可达。':'已收到本机状态，请检查下方连接。';
+ if(live){for(const [k,title] of Object.entries(statuses)){
+ const d=r.components[k]||{};const desc=[];if(d.version)desc.push(d.version==='legacy'?'旧版服务':'v'+d.version);if(d.owned)desc.push('管理器启动');if(d.next>r.checkedAt&&d.state==='backoff')desc.push('约 '+Math.ceil((d.next-r.checkedAt)/1000)+' 秒后重试');if(d.state==='conflict')desc.push('不接管其他进程');if(d.state==='auth')desc.push('认证恢复后再手动重试');row('Local',title,d.state,desc.join(' · '))}}
+ else {row('Local','本地采样与连接详情','unknown','等待 Windows 管理器通过 28994 上报')}
+ el('Time').textContent=r?'检测于 '+new Date(r.checkedAt).toLocaleTimeString()+' · 15 秒刷新':'未取得有效结果';}
+ let timer,active;
+ async function load(){clearTimeout(timer);if(!dialog.open||document.hidden)return;active?.abort();const c=active=new AbortController();el('Refresh').disabled=true;const limit=setTimeout(()=>c.abort(),6300);
+ try{const resp=await fetch('/api/connections/status',{signal:c.signal,cache:'no-store'});const r=await resp.json();if(active===c)render(resp.ok&&r.ok&&r.schema===1?r:null)}catch{if(active===c)render(null)}finally{clearTimeout(limit);if(active===c){el('Refresh').disabled=false;active=null;if(dialog.open&&!document.hidden)timer=setTimeout(load,15000)}}}
+ function stop(){clearTimeout(timer);active?.abort();active=null;el('Refresh').disabled=false}
+ el('Side').onclick=()=>{dialog.showModal();render(null);el('Summary').textContent='正在核对连接…';load()};el('Close').onclick=()=>dialog.close();dialog.addEventListener('close',stop);el('Refresh').onclick=load;
+ document.addEventListener('visibilitychange',()=>{if(dialog.open){if(document.hidden)stop();else{render(null);load()}}});
+})();
+</script>
+<dialog id="tgPanel" aria-labelledby="tgTitle">
+ <header><div><strong id="tgTitle">模型健康与流量</strong><div class="tgHint">Traffic Guard 2.0 · OpenClaw</div></div><button type="button" id="tgClose" aria-label="关闭模型健康面板">×</button></header>
+ <div class="tgTools"><select id="tgWindow" aria-label="统计时间"><option value="1">最近 1 小时</option><option value="24" selected>最近 24 小时</option><option value="168">最近 7 天</option></select><input id="tgSearch" placeholder="筛选模型或服务商" aria-label="筛选模型或服务商"><button type="button" id="tgReload">刷新</button></div>
+ <section id="tgScroll"><div id="tgState" role="status"></div><div id="tgModels"></div><details id="tgHistory" open><summary>近期事件与恢复记录</summary><div id="tgEvents"></div></details>
+ <details><summary>保护规则与统计口径</summary><p>独立聊天和 Gateway 规划：第 4 个可识别的限流重试、同轮同模型观测到 9 次 HTTP 429，或连续限流 60 秒，即请求停止。日志采集有延迟，不是网络层硬上限。已有队列不取消父任务。StarDive 直连 429 不再重复提交。</p><p>冷却 60 / 120 / 300 秒，服务商给出更长等待时以其为准。冷却后由下一条真实请求验证，不主动发模型探测。选择器按模型汇总，实际限制按可识别的配置范围隔离。</p><p>HTTP 指标只统计可读 Gateway 日志。重试、终态、耗时和本地拦截来自本版本追踪的任务，成功耗时为提交至收到最终事件，不代表模型首字延迟。Token 来自 Gateway 用量，不是账单。未观测到记录不代表服务可用。</p></details>
+ </section><footer id="tgFoot" class="tgHint"></footer>
+</dialog>
+<script>
+(()=>{
+ const el=id=>document.getElementById('tg'+id),panel=el('Panel');
+ const when=t=>t?new Date(t).toLocaleString('zh-CN',{hour12:false}):'—',num=n=>Number.isFinite(n)?n.toLocaleString():'—';
+ const names={retry:'限流重试',stop_requested:'正在请求停止',unconfirmed:'停止未确认',stopped:'已确认停止',error:'任务错误',limited:'模型限流',aborted:'已中止',final:'最近完成',blocked:'本地拦截',recovered:'恢复成功',http429:'HTTP 429'};
+ const reasons={retries:'重试预算',duration:'持续限流',http:'HTTP 429 累计',provider:'服务商限流'};
+ let table=new Map(),report,usage,seq=0,refreshId=0,cycle,pickerTimer,skew=0;
+ function status(m){if(!m)return '暂无记录';const seconds=Math.ceil((m.until-Date.now()-skew)/1000);return m.probing?'恢复验证中':seconds>0?'冷却 '+seconds+'s':m.until?'待验证恢复':names[m.status]||'暂无任务记录'}
+ function sync(){document.querySelectorAll('#mlist .mo[data-id]').forEach(n=>{const i=n.querySelector('.tgFlag');if(i){const m=table.get(n.dataset.id);i.textContent=status(m);i.classList.toggle('tgWarn',!!m?.until||['limited','stopped','unconfirmed','error'].includes(m?.status))}})}
+ window.syncTrafficFlags=sync;
+ function update(r){skew=r.now-Date.now();table=new Map(r.models.map(m=>[m.model,m]));sync()}
+ window.tgPicker=async()=>{if(BACKEND!=='new')return;const id=++refreshId;clearInterval(pickerTimer);sync();try{const r=await api('/api/traffic/status');if(id!==refreshId)return;update(r)}catch{if(id===refreshId){table.clear();sync()}}if(id!==refreshId)return;
+ let ticks=0;pickerTimer=setInterval(()=>{if(!document.getElementById('mpop').classList.contains('open')||document.hidden){clearInterval(pickerTimer);return}if(++ticks===15)window.tgPicker();else sync()},1000)};
+ function draw(){if(!report)return;const r=report,q=el('Search').value.trim().toLowerCase(),matches=m=>!q||(m||'').toLowerCase().includes(q);
+ const logs=new Map(r.logs.models.map(m=>[m.model,m])),tokens=new Map((usage?.models||[]).map(m=>[m.model,m]));const ids=[...new Set([...table.keys(),...logs.keys()])].filter(matches).sort((a,b)=>(table.get(b)?.until||0)-(table.get(a)?.until||0)||(logs.get(b)?.http429||0)-(logs.get(a)?.http429||0));
+ el('State').textContent=(r.logs.available?'日志覆盖：'+(r.logs.files.map(f=>f.slice(9,19)).join('、')||'暂无'):'Gateway 日志暂不可用')+(r.logs.truncated?' · 仅部分数据':'')+' · 本地记录始于 '+when(r.started)+(r.persistError?' · 历史保存异常':'');
+ el('Models').innerHTML=ids.map(id=>{const m=table.get(id),l=logs.get(id),u=tokens.get(id);const data=Object.entries(l?.buckets||{}).sort((a,b)=>a[0]-b[0]);const peak=Math.max(1,...data.map(x=>x[1]));
+ const bars=data.map(([ts,n])=>'<div class="tgBucket"><span>'+esc(when(+ts))+'</span><i style="width:'+Math.ceil(100*n/peak)+'%"></i><b>'+num(n)+'</b></div>').join('');
+ return '<article><div class="tgLine"><b>'+esc(id)+'</b><span class="tgChip">'+esc(status(m))+'</span></div><div class="tgStats">'+[['HTTP 429',l?.http429??(r.logs.available?0:null)],['涉及请求',l?.requests??(r.logs.available?0:null)],['限流重试',m?.retries],['确认停止',m?.stopped],['任务错误或限流终止',m?.failed],['本地拦截',m?.blocked],['正常完成',m?.success],['平均完成耗时',m?.success?(m.totalMs/m.success/1000).toFixed(1)+'s':'—']].map(([s,v])=>'<div><small>'+s+'</small><b>'+(typeof v==='string'?v:num(v))+'</b></div>').join('')+'</div>'+(m?.at?'<div class="tgHint">最近任务事件 · '+when(m.at)+' · '+esc(names[m.status]||'—')+'</div>':'')+(m?.until?'<div class="tgHint">本地放行时间 '+when(m.until)+' · 服务商恢复 '+(m.providerReset?when(m.providerReset):'未知')+'</div>':'')+(l?'<details><summary>429 分布 · '+when(l.first)+' 至 '+when(l.last)+'</summary>'+bars+'</details>':'')+'</article>'}).join('')||'<p>此时间段没有匹配的任务或 429 记录。</p>';
+ const tx=[...tokens.values()].filter(u=>matches(u.model));el('Models').insertAdjacentHTML('beforeend','<details><summary>Token 与缓存 · '+(usage?esc(usage.startDate+' 至 '+usage.endDate)+'（北京时间自然日）':'读取中…')+'</summary><div class="tgHint">与上方滚动时间窗口独立。普通输入 / 缓存读取 / 缓存写入 / 输出</div>'+(!usage?'':usage.unavailable?'未取得用量':tx.map(u=>'<p>'+esc(u.model)+'<br>'+[u.input,u.cacheRead,u.cacheWrite,u.output].map(num).join(' / ')+'</p>').join('')||'暂无记录')+'</details>');
+ el('Events').innerHTML=[...r.events,...r.logs.recent].filter(e=>matches(e.model)).sort((a,b)=>b.at-a.at).slice(0,100).map(e=>'<div class="tgEvent"><b>'+esc(names[e.kind]||e.kind)+'</b> · '+esc(when(e.at))+' · '+esc(e.model||'模型未上报')+(reasons[e.reason]?' · '+reasons[e.reason]:'')+'<div class="tgHint">'+esc(e.key)+' · '+esc(e.run)+'</div></div>').join('')||'<p>暂无匹配事件</p>';
+ el('Foot').textContent='更新于 '+when(r.now)+' · 近期事件最多显示 100 条 · 只读';
+ }
+ async function load(){const id=++seq;const h=el('Window').value;report=null;usage=null;clearInterval(cycle);el('State').textContent='正在读取记录…';el('Models').replaceChildren();el('Events').replaceChildren();el('Foot').textContent='';
+ try{const r=await api('/api/traffic/report?hours='+h);if(seq!==id)return;report=r;update(r);draw();cycle=setInterval(()=>{el('Models').querySelectorAll('article').forEach(a=>{a.querySelector('.tgChip').textContent=status(table.get(a.querySelector('b').textContent))})},1000);
+ usage=await api('/api/traffic/usage?hours='+h);if(seq===id)draw()}catch{if(seq===id)el('State').textContent='部分数据读取失败，请刷新重试。'}}
+ window.openTraffic=()=>{if(!panel.open)panel.showModal();load()};el('Side').onclick=window.openTraffic;el('Reload').onclick=load;el('Window').onchange=load;el('Search').oninput=draw;el('Close').onclick=()=>panel.close();panel.onclose=()=>{seq++;clearInterval(cycle)};
+})();
+</script>
+</body></html>
