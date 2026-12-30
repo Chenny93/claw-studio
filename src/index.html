@@ -4442,7 +4442,12 @@ $('#memepop').onmousedown=e=>e.stopPropagation();
 $('#teamMemeBtn').onclick=toggleTeamMemepop;
 $('#teamMemePop').addEventListener('mousedown',e=>{e.stopPropagation();const b=e.target.closest('[data-meme]');if(b){e.preventDefault();appendTeamMeme(b.dataset.meme);}});
 document.addEventListener('click',e=>{const p=$('#teamMemePop');if(p&&!p.hidden&&!e.target.closest('#teamMemePop')&&!e.target.closest('#teamMemeBtn'))p.hidden=true;});
-if(BACKEND==='new')setTimeout(()=>loadTodos(false),1200);
+if(BACKEND==='new'){
+  let todoRetry=0;
+  const loadTodosRetry=()=>{loadTodos(false).then(()=>{if(todoState)todoRetry=0;else if(todoRetry<3)setTimeout(loadTodosRetry,[3000,8000,20000][todoRetry++]);});};
+  setTimeout(loadTodosRetry,400);
+  setInterval(()=>{if(!document.hidden&&!todoBusy)loadTodos(false);},60000);
+}
 
 // ---------- 启动 ----------
 goHome();
