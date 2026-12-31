@@ -1087,7 +1087,29 @@ const newRoutes = {
   // 子任务 → 网关会话列表里的 :subagent: 行
   'GET /api/genteam': async(u,res)=>send(res,200,await shareRead('genteam-options',()=>team.options(newBackend))),
   'GET /api/genteam/team': async(u,res)=>send(res,200,team.teamState(C.DATA_DIR)),
-  'POST /api/genteam/team': async(u,res,req)=>{const b=JSON.parse(await readBody(req));send(res,200,b.action==='add'?team.addMember(C.DATA_DIR,b):b.action==='delete'?team.deleteMember(C.DATA_DIR,b.id):team.saveMember(C.DATA_DIR,b));},
+  'POST /api/genteam/team': async(u,res,req)=>{
+    const b=JSON.parse(await readBody(req));
+    const state=b.action==='add'?team.addMember(C.DATA_DIR,b):b.action==='delete'?team.deleteMember(C.DATA_DIR,b.id):team.saveMember(C.DATA_DIR,b);
+    if(b.action!=='add'&&b.action!=='delete'&&b.id){
+      const m=(state.members||[]).find(x=>x.id===String(b.id));
+      if(m){
+        const key='agent:main:genteam:'+m.id;
+        try{
+          const d=await newBackend.call('sessions.describe',{key},5000);
+          const s=(d&&d.session)||d;
+          if(s&&s.sessionId){
+            const patch={key,expectedSessionId:s.sessionId};
+            let need=false;
+            if(m.model&&m.model!=='auto'){const cur=[s.modelProvider,s.model].filter(Boolean).join('/');if(cur!==m.model&&s.model!==m.model){patch.model=m.model;need=true;}}
+            if(team.THINKING_LEVELS.includes(m.thinking)&&s.thinkingLevel!==m.thinking){patch.thinkingLevel=m.thinking;need=true;}
+            if(need)await newBackend.call('sessions.patch',patch,10000);
+            state.sessionSync={ok:true,patched:need,thinkingLevel:(need&&patch.thinkingLevel)?patch.thinkingLevel:(s.thinkingLevel||''),key};
+          }else{state.sessionSync={ok:false,reason:'no_session',key};}
+        }catch(e){state.sessionSync={ok:false,reason:String((e&&e.message)||e).slice(0,120),key};}
+      }
+    }
+    send(res,200,state);
+  },
   'GET /api/genteam/chat': async(u,res)=>send(res,200,await teamChat.getState()),
   'GET /api/genteam/artifact': serveGenteamArtifact,
   'POST /api/genteam/chat': async(u,res,req)=>{const b=JSON.parse(await readBody(req));send(res,200,await teamChat.send(b));},

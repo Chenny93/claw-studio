@@ -8,6 +8,7 @@ const MAX_DISCUSS_ROUNDS = 3;
 const MAX_DISCUSS_SOL_CHARS = 2500;
 const MAX_DISCUSS_MSG_CHARS = 1500;
 const MAX_DISCUSS_BUNDLE_CHARS = 32000;
+const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 
 function sha256Hex(s) { return crypto.createHash('sha256').update(s, 'utf8').digest('hex'); }
 function safeSeg(s, n = 60) { return String(s || '').normalize('NFKC').replace(/[\\/:*?"<>|\r\n\t`]/g, ' ').replace(/\s+/g, '-').replace(/-+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, n) || 'x'; }
@@ -345,7 +346,7 @@ module.exports = function createTeamChat({ dataDir, newBackend, team, uploadDir 
     if (!info || !info.sessionId) {
       const body = { key, label: 'GenTeam:' + m.name };
       if (m.model && m.model !== 'auto') body.model = m.model;
-      if (['low', 'medium', 'high'].includes(m.thinking)) body.thinkingLevel = m.thinking;
+      if (THINKING_LEVELS.includes(m.thinking)) body.thinkingLevel = m.thinking;
       try {
         await newBackend.call('sessions.create', body, 60000);
       } catch {}
@@ -359,7 +360,7 @@ module.exports = function createTeamChat({ dataDir, newBackend, team, uploadDir 
           try { await newBackend.call('sessions.patch', { key, model: m.model, expectedSessionId: sid }, 30000); } catch {}
         }
       }
-      if (['low', 'medium', 'high'].includes(m.thinking) && info.thinkingLevel !== m.thinking) {
+      if (THINKING_LEVELS.includes(m.thinking) && info.thinkingLevel !== m.thinking) {
         try { await newBackend.call('sessions.patch', { key, thinkingLevel: m.thinking, expectedSessionId: sid }, 30000); } catch {}
       }
       if (!subs.has(key)) {

@@ -1261,7 +1261,7 @@ body.sd-banner-mode #sdFullBtn{display:inline-flex!important}
       <label>名称</label><input id="tm_name" maxlength="80">
       <label>角色/专长</label><input id="tm_role" maxlength="120">
       <label>模型</label><select id="tm_model"></select>
-      <label>思考等级</label><select id="tm_think"><option value="">默认</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select>
+      <label>思考等级</label><select id="tm_think"><option value="">默认（跟随模型）</option><option value="off">off</option><option value="minimal">minimal</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option><option value="max">max</option><option value="ultra">ultra</option></select>
       <label class="top">指令</label><textarea id="tm_inst" rows="4" maxlength="6000"></textarea>
       <div class="ttl" style="font-weight:400"><button id="tm_save" class="pbtn">保存成员档案</button> <span id="tm_msg" class="hint"></span></div>
     </div>
@@ -1489,6 +1489,7 @@ const MAXF=20;
 let quote=null,editing=null;const deadRuns=new Set();
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function newUuid(){try{if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID();}catch(e){}const b=new Uint8Array(16);try{if(typeof crypto!=='undefined'&&crypto.getRandomValues)crypto.getRandomValues(b);else for(let i=0;i<16;i++)b[i]=Math.floor(Math.random()*256);}catch(e){for(let i=0;i<16;i++)b[i]=Math.floor(Math.random()*256);}b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);}
 const fmt=t=>t?new Date(t).toLocaleString('zh-CN',{hour12:false}).replace(/:\d\d$/,''):'';
 const fmtS=t=>{if(!t)return'';const d=new Date(t),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());};
 const hm=t=>t?new Date(t).toLocaleTimeString('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit'}):'';
@@ -3117,7 +3118,7 @@ async function sendNative(text,draftQuote){
   if(!create&&sortable&&(runId||sortQueues.has(sortKey(v)))&&!same){
     if(text.startsWith('/')){quote=draftQuote;renderQ();toast('请在队列处理完后执行命令');return;}
     const id=sortKey(v),q=sortQueues.get(id)||{items:[]};
-    q.items.push({message:text,team,attachments,sid,submissionId:'cs-'+crypto.randomUUID()});sortQueues.set(id,q);v.queueRef=q;
+    q.items.push({message:text,team,attachments,sid,submissionId:'cs-'+newUuid()});sortQueues.set(id,q);v.queueRef=q;
     files=[];$('#inp').value='';renderAtt();autosize();drawSorted(v);return;
   }
   const goalStart=/^\/goal\s+start\s+/i.test(text);
@@ -3126,7 +3127,7 @@ async function sendNative(text,draftQuote){
   }
   if(goalStart&&!same&&!confirm('启动此持久目标？OpenClaw 可能继续执行后续回合并产生费用。'))return;
   const goalAt=goalStart?(same?old.goalAt:Date.now()):undefined;
-  const submissionId=same?old.submissionId:'cs-'+crypto.randomUUID();
+  const submissionId=same?old.submissionId:'cs-'+newUuid();
   const here=()=>BACKEND==='new'&&origin===selKey&&v===historyView;
   const intact=()=>draft===$('#inp').value&&attachments.length===files.length&&attachments.every((x,i)=>files[i]===x);
   if(v)v.sending=true;
@@ -4005,12 +4006,24 @@ function fillTeamModels(cur){
   if(!seen.has('auto'))opts.unshift('<option value="auto">Auto（跟随指挥官/按任务）</option>');
   const sel=$('#tm_model');sel.innerHTML=opts.join('');sel.value=cur||'auto';
 }
+const TEAM_THINK_FALLBACK=['off','minimal','low','medium','high','xhigh','max','ultra'];
+function fillTeamThinking(modelId,cur){
+  const sel=$('#tm_think');if(!sel)return;
+  const catalog=(typeof models!=='undefined'&&Array.isArray(models))?models:[];
+  const info=modelId&&modelId!=='auto'?catalog.find(m=>m.id===modelId):null;
+  const allowed=(info&&Array.isArray(info.levels)&&info.levels.length)?info.levels:TEAM_THINK_FALLBACK;
+  const seen=new Set(),opts=['<option value="">默认（跟随模型）</option>'];
+  for(const lv of allowed){const v=String(lv||'').trim();if(!v||seen.has(v))continue;seen.add(v);opts.push('<option value="'+esc(v)+'">'+esc(v)+'</option>');}
+  if(cur&&!seen.has(cur))opts.push('<option value="'+esc(cur)+'">'+esc(cur)+'（当前，此模型未列出）</option>');
+  sel.innerHTML=opts.join('');
+  sel.value=cur||'';
+}
 function renderTeamPanel(){
   if(!teamState)return;const members=teamState.members||[];const stats=teamState.stats||{};
   const host=$('#teamroster');
   host.innerHTML=members.map(m=>{const st=stats[m.id];const statTxt=st&&st.tickets?(' · 任务 '+st.tickets+' 次 · 实耗 '+fmtN(st.used||0)+' tokens'+(st.unknown?'（'+st.unknown+' 次未知）':'')):'';return '<div class="job" data-tmid="'+esc(m.id)+'"><div class="ji"><div class="jn">'+esc(m.emoji||'👤')+' '+esc(m.name)+' <span class="pill '+(m.id===teamSel?'ok':'off')+'">'+esc(m.role)+'</span>'+(m.enabled===false?'<span class="pill err">停用</span>':'')+'</div><div class="jd">'+esc(m.id)+' · '+(m.model==='auto'?'Auto（自动选择/跟随指挥官）':esc(m.model))+(m.thinking?' · 思考 '+esc(m.thinking):'')+esc(statTxt)+'</div><div class="jm" style="white-space:normal">'+esc((m.instructions||'').slice(0,220))+'</div></div><div style="display:flex;gap:6px;flex-shrink:0"><button class="pbtn" style="height:30px;padding:0 12px;font-size:12px" data-tmedit="'+esc(m.id)+'">编辑</button><button class="pbtn" style="height:30px;padding:0 10px;font-size:12px;background:var(--bad);border-color:var(--bad);color:#fff" data-tmdel="'+esc(m.id)+'" data-tmname="'+esc(m.name)+'">删除</button></div></div>';}).join('')||'<div class="hint">还没有团队成员</div>';
   $('#teamformtitle').textContent=teamNew?'新增成员':'编辑成员';
-  if(!teamNew){const m=members.find(x=>x.id===teamSel)||members[0];if(m){teamSel=m.id;$('#tm_name').value=m.name||'';$('#tm_role').value=m.role||'';fillTeamModels(m.model||'auto');$('#tm_think').value=m.thinking||'';$('#tm_inst').value=m.instructions||'';}else{teamSel='';$('#tm_name').value='';$('#tm_role').value='';fillTeamModels('auto');$('#tm_think').value='';$('#tm_inst').value='';}}
+  if(!teamNew){const m=members.find(x=>x.id===teamSel)||members[0];if(m){teamSel=m.id;$('#tm_name').value=m.name||'';$('#tm_role').value=m.role||'';fillTeamModels(m.model||'auto');fillTeamThinking($('#tm_model').value,m.thinking||'');$('#tm_inst').value=m.instructions||'';}else{teamSel='';$('#tm_name').value='';$('#tm_role').value='';fillTeamModels('auto');fillTeamThinking('auto','');$('#tm_inst').value='';}}
   const B=teamState.boards||[];const bh=$('#teamboard');
   bh.innerHTML=B.length?B.map(b=>{const st=TEAM_BS[b.status]||[b.status||'未知','off'];const tk=(b.tickets||[]).map(t=>{const ts=TEAM_TS[t.state]||[t.state||'','off'];return '<span class="pill '+ts[1]+'">'+esc(t.role)+' · '+ts[0]+'</span>';}).join(' ');const rows=(b.tickets||[]).map(t=>{const ts=TEAM_TS[t.state]||[t.state||'','off'];return '<div class="ri"><span class="rt">#'+esc(t.ticket)+' '+esc(t.role)+'</span> <span class="rs"><span class="pill '+ts[1]+'">'+ts[0]+'</span></span><span class="rm" style="display:block;white-space:pre-wrap">模型 '+esc(t.model||'—')+' · 预留 '+fmtN(t.reserved||0)+' · 实耗 '+(t.used==null?'unknown':fmtN(t.used))+' tokens\n任务：'+esc(t.task||'')+'\n回执：'+esc(t.summary||'未回执')+'</span></div>';}).join('');const det=(b.tickets||[]).length?'<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;color:var(--fg2)">派单回执（'+b.tickets.length+'）</summary>'+rows+'</details>':'';return '<div class="job"><div class="ji"><div class="jn">'+esc(b.criteria||b.id)+' <span class="pill '+st[1]+'">'+st[0]+'</span>'+(b.level?'<span class="pill off">'+esc(b.level)+'</span>':'')+'</div><div class="jd">任务 '+esc(b.id)+' · 指挥官 '+esc(b.commander||'—')+' · 已用 '+fmtN(b.charged||0)+' / '+fmtN(b.budget||0)+' tokens · '+((b.tickets||[]).length)+' 次派单</div><div class="jm">'+(tk||'<span class="hint">还没有派单</span>')+'</div>'+det+'</div></div>';}).join(''):'<div class="hint" style="padding:8px 0">还没有本地团队任务记录。启用 GenTeam 并让它处理复杂任务后会出现在这里。</div>';
   $('#teamplaybook').textContent=teamState.playbook?('协调规则：'+teamState.playbook):'';
@@ -4309,7 +4322,7 @@ if($('#teamDiscRoute'))$('#teamDiscRoute').addEventListener('change',e=>{teamAll
 function stopTeamChatPoll(){clearInterval(teamChatTimer);teamChatTimer=0;}
 function openTeamChat(){try{closePops();}catch{}const m=$('#main');teamChatWasHome=m.classList.contains('home');m.classList.remove('home');m.classList.add('team-view');$('#teamMain').hidden=false;const sb=$('#teamChatSide');if(sb)sb.classList.add('on');const lg=$('#teamMainLog');if(lg){delete lg.dataset.rendered;lg._html='';}loadTeamChat(true);loadTeamQuestions();if(!teamChatTimer)teamChatTimer=setInterval(()=>{if(!$('#teamMain').hidden){loadTeamChat();loadTeamQuestions();}},1500);}
 function closeTeamChat(){const m=$('#main');m.classList.remove('team-view');const tm=$('#teamMain');if(tm)tm.hidden=true;stopTeamChatPoll();const sb=$('#teamChatSide');if(sb)sb.classList.remove('on');if(teamChatWasHome&&!m.classList.contains('team-view'))m.classList.add('home');teamChatWasHome=false;}
-function openTeamModal(){teamNew=false;$('#teamm').style.display='flex';loadTeamPanel(true);}
+function openTeamModal(){teamNew=false;$('#tm_msg').textContent='';$('#teamm').style.display='flex';loadTeamPanel(true);}
 $('#teamtool').onclick=openTeamModal;
 $('#teamclose').onclick=()=>{$('#teamm').style.display='none';};
 $('#teamm').onclick=e=>{if(e.target.id==='teamm')$('#teamm').style.display='none';};
@@ -4317,7 +4330,7 @@ $('#teamMainOpen').onclick=()=>{$('#teamm').style.display='none';openTeamChat();
 $('#teamchatbtn').onclick=openTeamChat;
 $('#teamChatSide').onclick=openTeamChat;
 $('#teamMainClose').onclick=closeTeamChat;
-$('#teamMainRoster').onclick=()=>{teamNew=false;$('#teamm').style.display='flex';loadTeamPanel(true);};
+$('#teamMainRoster').onclick=()=>{teamNew=false;$('#tm_msg').textContent='';$('#teamm').style.display='flex';loadTeamPanel(true);};
 $('#teamMainSend').onclick=sendTeamChat;
 $('#teamMainLog').addEventListener('click',e=>{const sb=e.target.closest('[data-tstop-round]');if(sb){stopTeamTask({roundId:sb.dataset.tstopRound,memberId:sb.dataset.tstopMember,runId:sb.dataset.tstopRun,cancelPipeline:sb.dataset.tstopAll==='1'},sb);return;}const db=e.target.closest('[data-tdisc-act]');if(db){continueTeamDiscuss(db.dataset.tdiscRound,db.dataset.tdiscAct,db);return;}if(e.target.tagName==='IMG'&&e.target.closest('.imgs')){const g=[...e.target.closest('.imgs').querySelectorAll('img')];lbOpen(g.map(x=>({src:x.getAttribute('src'),name:x.alt||x.title||''})),g.indexOf(e.target));}});
 $('#teamAttb').onclick=()=>$('#teamFileInp').click();
@@ -4332,13 +4345,15 @@ $('#teamMainInput').addEventListener('paste',e=>{const fs=[...(e.clipboardData.f
 const teamCompEl=$('#teamMainComp');teamCompEl.addEventListener('dragover',e=>{e.preventDefault();teamCompEl.classList.add('drag');});teamCompEl.addEventListener('dragleave',e=>{if(!teamCompEl.contains(e.relatedTarget))teamCompEl.classList.remove('drag');});teamCompEl.addEventListener('drop',e=>{e.preventDefault();teamCompEl.classList.remove('drag');teamAddFiles([...e.dataTransfer.files]);});
 teamRenderAtt();
 
-$('#teamAdd').onclick=()=>{teamNew=true;teamSel='';$('#tm_name').value='';$('#tm_role').value='';fillTeamModels('auto');$('#tm_think').value='';$('#tm_inst').value='';$('#tm_msg').textContent='';$('#teamformtitle').textContent='新增成员';$('#tm_name').focus();};
+$('#teamAdd').onclick=()=>{teamNew=true;teamSel='';$('#tm_name').value='';$('#tm_role').value='';fillTeamModels('auto');fillTeamThinking('auto','');$('#tm_inst').value='';$('#tm_msg').textContent='';$('#teamformtitle').textContent='新增成员';$('#tm_name').focus();};
+if($('#tm_model'))$('#tm_model').addEventListener('change',()=>{fillTeamThinking($('#tm_model').value,$('#tm_think').value);$('#tm_msg').textContent='';});
+if($('#tm_think'))$('#tm_think').addEventListener('change',()=>{$('#tm_msg').textContent='';});
 $('#teamroster').onclick=async e=>{
   const del=e.target.closest('[data-tmdel]');
   if(del){const id=del.dataset.tmdel,name=del.dataset.tmname||id;if(!confirm('确定从 GenTeam 名册删除成员「'+name+'」？'))return;try{teamState=await api('/api/genteam/team',{action:'delete',id});teamLoaded=Date.now();if(teamSel===id)teamSel=(teamState.members[0]||{}).id||'';teamNew=false;renderTeamPanel();toast('成员已删除');}catch(err){toast('删除失败：'+err.message);}return;}
-  const b=e.target.closest('[data-tmedit]');if(b){teamNew=false;teamSel=b.dataset.tmedit;renderTeamPanel();}
+  const b=e.target.closest('[data-tmedit]');if(b){teamNew=false;teamSel=b.dataset.tmedit;$('#tm_msg').textContent='';renderTeamPanel();}
 };
-$('#tm_save').onclick=async()=>{if(!teamNew&&!teamSel)return;$('#tm_msg').textContent='保存中…';const wasNew=teamNew;try{const body={name:$('#tm_name').value,role:$('#tm_role').value,model:$('#tm_model').value,thinking:$('#tm_think').value,instructions:$('#tm_inst').value};if(wasNew)body.action='add';else body.id=teamSel;teamState=await api('/api/genteam/team',body);if(wasNew){teamNew=false;teamSel=(teamState.members[teamState.members.length-1]||{}).id||'';}teamLoaded=Date.now();renderTeamPanel();toast(wasNew?'成员已添加':'成员档案已保存');}catch(e){$('#tm_msg').textContent='⚠ '+e.message;}};
+$('#tm_save').onclick=async()=>{if(!teamNew&&!teamSel)return;const btn=$('#tm_save');if(btn)btn.disabled=true;$('#tm_msg').textContent='保存中…';const wasNew=teamNew;try{const body={name:$('#tm_name').value,role:$('#tm_role').value,model:$('#tm_model').value,thinking:$('#tm_think').value,instructions:$('#tm_inst').value};if(wasNew)body.action='add';else body.id=teamSel;teamState=await api('/api/genteam/team',body);const sync=teamState&&teamState.sessionSync;if(wasNew){teamNew=false;teamSel=(teamState.members[teamState.members.length-1]||{}).id||'';}teamLoaded=Date.now();renderTeamPanel();const msg=wasNew?'✓ 成员已添加':sync?(sync.ok?('✓ 已保存并同步会话'+(sync.thinkingLevel?'（思考 '+sync.thinkingLevel+'）':'')):(sync.reason==='no_session'?'✓ 已保存（首次发消息时同步）':'✓ 已保存（会话待同步：'+sync.reason+'）')):'✓ 成员档案已保存';$('#tm_msg').textContent=msg;toast(msg);}catch(e){$('#tm_msg').textContent='⚠ '+e.message;}finally{if(btn)btn.disabled=false;}};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#teamm').style.display==='flex'){$('#teamm').style.display='none';stopTeamChatPoll();}});
 
 // ---------- 跨会话待办清单 ----------

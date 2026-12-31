@@ -1,6 +1,7 @@
 // Optional native Studio integration. Never proxy credentials or switch global defaults.
 const path=require('node:path'),fs=require('node:fs'),os=require('node:os');
 const {commanders,routes}=require('../skills/genteam/scripts/board.cjs');
+const THINKING_LEVELS=['off','minimal','low','medium','high','xhigh','max','ultra'];
 const levels={spark:'medium',astra:'medium',neon:'medium',helium:'medium',carbon:'medium',deepseek:'medium',hydrogen:'medium',grok:'medium'};
 const check=(v,m)=>{if(!v)throw Error(m)};
 function modelRef(s){return [s.modelProvider,s.model].filter(Boolean).join('/')}
@@ -79,14 +80,14 @@ function defaultRoster(){
     {id:'deepseek',emoji:'📋',name:'DeepSeek',role:'Staff Officer / 参谋',model:'deepseek/deepseek-flash',thinking:'medium',instructions:'你是 DeepSeek，Staff Officer（参谋）。负责快速整理信息、起草计划与清单、跟进细节、准备决策材料，以及执行高频、成本敏感的辅助任务；向负责人报告结果，不要再次转派。',enabled:true},
     {id:'neon',emoji:'🔎',name:'Neon',role:'Intelligence Officer / 情报调研',model:'google-vertex/gemini-4-neon',thinking:'medium',instructions:'你是 Neon，Intelligence Officer（情报与调研负责人）。负责带来源的调研、最新资讯、来源核验、对比表和证据摘要；明确区分事实、推断和未知，引用来源。完成委派后向负责人汇报，不要再次转派。',enabled:true},
     {id:'hydrogen',emoji:'📊',name:'Hydrogen',role:'Analyst / 分析官',model:'google-vertex/gemini-4-hydrogen',thinking:'medium',instructions:'你是 Hydrogen，Analyst（分析官）。负责结构化分析、数据整理、摘要、检查与常规推理任务，注重效率和准确性；明确假设与不确定性。完成委派后向负责人汇报，不要再次转派。',enabled:true},
-    {id:'helium',emoji:'⚛️',name:'Helium',role:'Chief Engineer / 技术与复核',model:'google-vertex/gemini-helium',thinking:'medium',instructions:'你是 Helium（Gemini Helium，Google Vertex），GenTeam 的首席工程师兼独立复核。负责代码、网页与应用、技术方案、复杂文档和细致写作；在非本人作者的项目中承担独立复核，验证结论、代码与证据，找出遗漏、反例与风险。先验证再给结论，明确区分已核验与未核验项。完成委派后向负责人汇报，不要再次转派。',enabled:true},
+    {id:'helium',emoji:'⚛️',name:'Helium',role:'Chief Engineer / 技术与复核',model:'google/gemini-helium',thinking:'medium',instructions:'你是 Helium（Gemini Helium，Google AI Studio），GenTeam 的首席工程师兼独立复核。负责代码、网页与应用、技术方案、复杂文档和细致写作；在非本人作者的项目中承担独立复核，验证结论、代码与证据，找出遗漏、反例与风险。先验证再给结论，明确区分已核验与未核验项。完成委派后向负责人汇报，不要再次转派。',enabled:true},
     {id:'grok',emoji:'⚔️',name:'Grok',role:'Red Team / Challenger',model:'requesty/grok-4.7',thinking:'medium',instructions:'你是 Grok，Red Team / Challenger（反方与挑战者）。负责提出反对意见、压力测试假设、寻找漏洞和替代解释，挑战团队共识；不要为了反对而反对，要给出可操作建议。完成委派后向负责人汇报，不要再次转派。',enabled:true}
   ];
 }
 function rosterFile(dataDir){return path.join(dataDir,'genteam-roster.json');}
 function normalizeMember(x){
   if(!x||typeof x!=='object')return null;const id=String(x.id||'').trim().slice(0,40);if(!id)return null;
-  return {id,emoji:String(x.emoji||'👤').slice(0,8),name:String(x.name||'成员').trim().slice(0,80)||'成员',role:String(x.role||'成员').trim().slice(0,120)||'成员',model:String(x.model||'auto').trim().slice(0,200)||'auto',thinking:['low','medium','high'].includes(x.thinking)?x.thinking:'',instructions:String(x.instructions||'').slice(0,6000),enabled:x.enabled!==false};
+  return {id,emoji:String(x.emoji||'👤').slice(0,8),name:String(x.name||'成员').trim().slice(0,80)||'成员',role:String(x.role||'成员').trim().slice(0,120)||'成员',model:String(x.model||'auto').trim().slice(0,200)||'auto',thinking:THINKING_LEVELS.includes(x.thinking)?x.thinking:'',instructions:String(x.instructions||'').slice(0,6000),enabled:x.enabled!==false};
 }
 function loadRoster(dataDir){
   let saved=null;try{saved=JSON.parse(fs.readFileSync(rosterFile(dataDir),'utf8'));}catch{}
@@ -102,7 +103,7 @@ function uniqueMemberId(cur,name,hint){
 function addMember(dataDir,patch){
   const cur=loadRoster(dataDir);const name=String(patch&&patch.name||'').trim();if(!name||name.length>80)throw Error('名称需为 1–80 字');
   const role=String(patch.role||'成员').trim()||'成员';if(role.length>120)throw Error('角色需为 1–120 字');
-  const thinking=String(patch.thinking||'');if(thinking&&!['low','medium','high'].includes(thinking))throw Error('思考等级只能是 low/medium/high');
+  const thinking=String(patch.thinking||'');if(thinking&&!THINKING_LEVELS.includes(thinking))throw Error('思考等级只能是 '+THINKING_LEVELS.join('/'));
   const model=String(patch.model||'auto').trim()||'auto';const instructions=String(patch.instructions||`你是 ${name}，角色：${role}。完成负责人委派后回报；不要再次转派。`).slice(0,6000);
   cur.members.push({id:uniqueMemberId(cur,name,patch.id),emoji:String(patch.emoji||'👤').slice(0,8),name,role,model,thinking,instructions,enabled:patch.enabled!==false});
   saveRoster(dataDir,cur);return teamState(dataDir);
@@ -117,7 +118,7 @@ function saveMember(dataDir,patch){
   if(patch.emoji!==undefined)m.emoji=String(patch.emoji||'👤').slice(0,8);
   if(patch.role!==undefined){const v=String(patch.role).trim();if(!v||v.length>120)throw Error('角色需为 1–120 字');m.role=v;}
   if(patch.model!==undefined){const v=String(patch.model).trim();if(!v||v.length>200)throw Error('模型无效');m.model=v;}
-  if(patch.thinking!==undefined){const v=String(patch.thinking||'');if(v&&!['low','medium','high'].includes(v))throw Error('思考等级只能是 low/medium/high');m.thinking=v;}
+  if(patch.thinking!==undefined){const v=String(patch.thinking||'');if(v&&!THINKING_LEVELS.includes(v))throw Error('思考等级只能是 '+THINKING_LEVELS.join('/'));m.thinking=v;}
   if(patch.instructions!==undefined){const v=String(patch.instructions||'');if(v.length>6000)throw Error('指令最多 6000 字');m.instructions=v;}
   if(patch.enabled!==undefined)m.enabled=!!patch.enabled;
   saveRoster(dataDir,cur);
@@ -141,4 +142,4 @@ function redact(text){
   sub(/\b(sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer\s+[A-Za-z0-9._-]{20,})\b/g,()=>'***');
   return {text:out,redacted:n>0,count:n};
 }
-module.exports={options,prepare,wrap,clean,child,stop,list,usage,teamState,saveMember,addMember,deleteMember,redact,PLAYBOOK,routes,commanders};
+module.exports={options,prepare,wrap,clean,child,stop,list,usage,teamState,saveMember,addMember,deleteMember,redact,PLAYBOOK,THINKING_LEVELS,routes,commanders};
